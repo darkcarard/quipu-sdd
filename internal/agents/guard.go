@@ -18,17 +18,45 @@ var humanOnly = regexp.MustCompile(`(?:^|[^A-Za-z0-9_.-])sdd(?:\.exe)?\s+((?:spe
 // Guard returns why a shell command must not run when an agent issues it, or
 // "" when it may. Text a heredoc feeds to a command that only stores it (a
 // note written with cat, a commit message) is not checked, unless the command
-// line also names a shell or interpreter that could run it.
+// line also names a shell or interpreter that could run it; neither is a
+// Python or Node script fed by a heredoc that cannot start processes (one that
+// edits a file and only mentions the command in a string). Asking for help
+// (`sdd approve --help`) is allowed: it only prints the usage.
 func Guard(command string) string {
-	if data := stripDataHeredocs(command); data != command && !interpreter.MatchString(data) {
+	if data, rest := stripDataHeredocs(command); data != command && !interpreter.MatchString(rest) {
 		command = data
 	}
-	m := humanOnly.FindStringSubmatch(command)
-	if m == nil {
-		return ""
+	deny := func(name string) string {
+		name = strings.NewReplacer("'", " ", "\"", " ", ",", " ").Replace(name)
+		return fmt.Sprintf("`sdd %s` belongs to the user: do not run it in any form (wrappers included). Ask the user to run it themselves.", strings.Join(strings.Fields(name), " "))
 	}
-	return fmt.Sprintf("`sdd %s` belongs to the user: do not run it in any form (wrappers included). Ask the user to run it themselves.", strings.Join(strings.Fields(m[1]), " "))
+	for _, m := range humanOnly.FindAllStringSubmatchIndex(command, -1) {
+		if helpArg.MatchString(command[m[1]:]) {
+			continue
+		}
+		return deny(command[m[2]:m[3]])
+	}
+	if m := humanOnlyArgv.FindStringSubmatch(command); m != nil {
+		return deny(m[1])
+	}
+	return ""
 }
+
+// humanOnlyArgv finds a human-only command written as an argument list, as a
+// script passes it to a process call: ['sdd', 'approve', …].
+var humanOnlyArgv = regexp.MustCompile(`["'](?:[^"'\s]*/)?sdd(?:\.exe)?["']\s*,\s*["']((?:spec|plan|fix)["']\s*,\s*["']approve|(?:fix|amend)["']\s*,\s*["']drop|approve|revise|resume|clean|merge)["']`)
+
+// helpArg matches the text after a human-only command whose first argument
+// asks for its usage.
+var helpArg = regexp.MustCompile(`^\s+(?:-h|--help|-help|help)(?:$|[\s;&|)])`)
+
+// scriptOwners are interpreters whose heredoc scripts are checked for a way
+// to start processes, rather than always treated as runnable.
+var scriptOwners = map[string]bool{"python": true, "python3": true, "node": true}
+
+// spawns finds a Python or Node construct that can run another program (or
+// load code that could): a script without one only computes and edits files.
+var spawns = regexp.MustCompile(`subprocess|\bos\s*\.\s*(?:system|popen|exec\w*|spawn\w*|posix_spawn\w*|fork\w*)|\bpty\b|__import__|importlib|\beval\s*\(|\bexec\s*\(|\bcompile\s*\(|getattr\s*\(|child_process|process\s*\.\s*binding|\bFunction\s*\(|\bimport\s*\(|\brequire\s*\(\s*[^'"\s]|ctypes|multiprocessing|asyncio\s*\.\s*create_subprocess`)
 
 // interpreter finds a command that could run text it is given (a shell, eval,
 // xargs, a scripting language, a remote shell).
@@ -41,14 +69,17 @@ var heredoc = regexp.MustCompile(`(?:^|[^<])<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+
 var dataCommands = map[string]bool{"cat": true, "tee": true, "git": true, "gh": true}
 
 // stripDataHeredocs removes the bodies of the heredocs that feed a data
-// command (cat, tee, git, gh) whose output is not piped on, keeping every other
-// heredoc. An unterminated heredoc is kept.
-func stripDataHeredocs(command string) string {
+// command (cat, tee, git, gh), or a Python or Node script that cannot start
+// processes, when their output is not piped on; every other heredoc is kept.
+// An unterminated heredoc is kept. rest is the result without the lines that
+// start those scripts, for the interpreter check.
+func stripDataHeredocs(command string) (stripped, rest string) {
 	lines := strings.Split(command, "\n")
-	var out []string
+	var out, others []string
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
 		out = append(out, line)
+		script := false
 		for _, m := range heredoc.FindAllStringSubmatchIndex(line, -1) {
 			op := m[0]
 			if line[op] != '<' {
@@ -74,16 +105,26 @@ func stripDataHeredocs(command string) string {
 			}
 			if end == len(lines) {
 				out = append(out, lines[i+1:]...)
-				return strings.Join(out, "\n")
+				others = append(others, lines[i:]...)
+				return strings.Join(out, "\n"), strings.Join(others, "\n")
 			}
-			if !dataCommands[owner(line[:op])] || strings.Contains(line[m[1]:], "|") {
-				out = append(out, lines[i+1:end]...)
+			body := lines[i+1 : end]
+			who, piped := owner(line[:op]), strings.Contains(line[m[1]:], "|")
+			safeScript := scriptOwners[who] && !piped && !spawns.MatchString(strings.Join(body, "\n"))
+			if safeScript {
+				script = true
+			} else if !dataCommands[who] || piped {
+				out = append(out, body...)
+				others = append(others, body...)
 			}
 			out = append(out, lines[end])
 			i = end
 		}
+		if !script {
+			others = append(others, line)
+		}
 	}
-	return strings.Join(out, "\n")
+	return strings.Join(out, "\n"), strings.Join(others, "\n")
 }
 
 // owner returns the name of the command a heredoc operator belongs to, given

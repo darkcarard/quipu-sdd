@@ -17,6 +17,9 @@ To update: `go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`, then `sd
 
 - `task_done`, `group_verify` and validation say when `go test` took results from its cache (`[go test ./..., 97ms, 12 of 12 packages cached by go test]`), so a fast pass is not a mystery. To run every test every time, write `go test -count=1 ./...` in the technical spec's commands.
 
+- The guard hook no longer denies a Python or Node script fed by a heredoc (`python3 - <<'EOF'`) that only mentions a human-only command in its text, as when an agent edits a note, as long as the script cannot start processes (`subprocess`, `os.system`, `child_process`, `eval`, dynamic imports and the like still make it checked). `sdd approve --help` and the other human-only commands with `-h`/`--help` as their first argument are allowed: they only print the usage.
+- The guard hook also denies a human-only command passed as an argument list (`subprocess.run(['sdd', 'approve', 'G1'])`), which got through before.
+
 ### Changed
 - `guide change` says when an amendment edits an ID in place (an FR narrowed while its ACs stay valid; an AC whose tests still prove the new text) and when it retires it for a new ID (an AC whose expected outcome changes).
 

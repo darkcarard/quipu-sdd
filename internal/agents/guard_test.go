@@ -45,6 +45,25 @@ func TestGuard(t *testing.T) {
 		{"cat <<EOF > a.md\nnote\nEOF\nsdd approve G1", "approve"},
 		{"cat <<EOF\nsdd approve G1", "approve"}, // unterminated
 		{"cat <<<'sdd approve'", "approve"},      // a here-string is not a heredoc
+		// A Python or Node script that only edits a file may mention them…
+		{"cd memory && python3 - <<'EOF'\np='note.md'\ns=open(p).read()\ns=s.replace('x', 'let `sdd plan approve` infer the feature')\nopen(p,'w').write(s)\nEOF", ""},
+		{"node - <<'EOF'\nconst fs = require('fs');\nfs.appendFileSync('n.md', 'sdd revise needs -m');\nEOF", ""},
+		// …unless it can start processes, is piped on or runs the command after it.
+		{"python3 - <<'EOF'\nimport subprocess\nsubprocess.run(['sdd', 'approve', 'G1'])\nEOF", "approve"},
+		{"python3 - <<'EOF'\n__import__('o'+'s').system('sdd approve G1')\nEOF", "approve"},
+		{"python3 - <<'EOF'\nimport pty; pty.spawn(['sdd','merge'])\nEOF", "merge"},
+		{"node - <<'EOF'\nrequire('child_process').execSync('sdd approve G1')\nEOF", "approve"},
+		{"python3 - <<'EOF' | sh\nprint('sdd approve G1')\nEOF", "approve"},
+		{"python3 - <<'EOF'\nprint('sdd clean demo')\nEOF\nsdd clean demo", "clean"},
+		{"cat <<'A' > r.txt\nsdd approve G1\nA\nbash <<'B'\nbash r.txt\nB", "approve"},
+		{"perl - <<'EOF'\nprint 'sdd approve G1'\nEOF", "approve"},
+		{"python3 -c \"import subprocess; subprocess.run(['/usr/bin/sdd', 'plan', 'approve', 'x'])\"", "plan approve"},
+		// Asking for the usage only prints it.
+		{"cat specs/a/functional.md; sdd revise --help 2>&1 | head -30", ""},
+		{"sdd approve -h", ""},
+		{"sdd spec approve --help", ""},
+		{"sdd approve G1 --help", "approve"},
+		{"sdd revise --help; sdd revise G1 -m x", "revise"},
 	}
 	for _, tt := range tests {
 		got := Guard(tt.command)
