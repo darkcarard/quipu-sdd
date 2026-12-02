@@ -28,8 +28,7 @@ type Review struct {
 
 // ReviewGroup describes the group awaiting review (or, if none, the open one).
 func ReviewGroup(ctx context.Context, s *Session, withDiff bool) (Review, error) {
-	f := s.F
-	if f.Phase != workflow.Implementing {
+	if s.phase() != workflow.Implementing {
 		return Review{}, s.phaseError()
 	}
 	g, err := s.target()
@@ -88,7 +87,7 @@ func ApproveGroup(ctx context.Context, s *Session) (Approved, error) {
 		return Approved{}, err
 	}
 	f := s.F
-	if f.Phase != workflow.Implementing {
+	if s.phase() != workflow.Implementing {
 		return Approved{}, s.phaseError()
 	}
 	g, err := s.target()
@@ -99,14 +98,14 @@ func ApproveGroup(ctx context.Context, s *Session) (Approved, error) {
 		return Approved{}, errors.New("no group is awaiting review")
 	}
 	g.Status = workflow.GroupApproved
-	f.State.Current = state.Cursor{}
+	s.run().Current = state.Cursor{}
 	_ = s.record(journal.Event{Action: "group.approved", Status: journal.Info, IDs: []string{g.ID},
 		Detail: fmt.Sprintf("%s approved by %s", short(g.CommitSHA), s.Who)})
 	out := Approved{Group: g.ID}
 	out.Review, out.Note = s.commitReview(ctx, g.ID)
 	if s.active() == nil {
 		out.Last = true
-		f.SetPhase(workflow.Implemented)
+		s.setPhase(workflow.Implemented)
 		_ = s.record(journal.Event{Action: "implement.done", Status: journal.Info, Detail: "every group approved"})
 	}
 	if err := s.save(); err != nil {
@@ -130,14 +129,14 @@ func (s *Session) commitReview(ctx context.Context, id string) (sha, note string
 		return "", ""
 	}
 	msg := workspace.CommitMessage(fmt.Sprintf("sdd(%s): review %s", s.F.Name, id), workspace.Trailers{
-		Feature: s.F.Name, Review: id, RunID: s.F.State.RunID,
+		Feature: s.F.Name, Review: id, RunID: s.run().RunID,
 	})
 	sha, err = workspace.Git{Dir: wt.Dir}.CommitPaths(ctx, msg, rel)
 	if err != nil {
 		return "", fmt.Sprintf("the review report %s was not committed: %v", rel, err)
 	}
 	if sha != "" {
-		s.F.State.CheckpointSHA = sha
+		s.run().CheckpointSHA = sha
 		_ = s.record(journal.Event{Action: "review.committed", Status: journal.Info, IDs: []string{id}, Detail: short(sha) + " " + rel})
 	}
 	return sha, ""
@@ -170,7 +169,7 @@ func ReviseGroup(ctx context.Context, s *Session, feedback string) (GroupView, e
 	}
 	g.Status, g.Feedback, g.Attempts = workflow.GroupInProgress, feedback, 0
 	g.Revisions++
-	f.State.Current = state.Cursor{Group: g.ID}
+	s.run().Current = state.Cursor{Group: g.ID}
 	_ = s.record(journal.Event{Action: "group.revise", Status: journal.Info, IDs: []string{g.ID}, Detail: feedback})
 	return s.view(g), s.save()
 }
@@ -182,7 +181,7 @@ func (s *Session) tooLateToRevise() error {
 	state := "every group is approved"
 	if f.Merged() {
 		state = "it is merged"
-	} else if f.Phase == workflow.Validated {
+	} else if s.phase() == workflow.Validated {
 		state = "it is validated"
 	}
 	msg := fmt.Sprintf("%s cannot be revised: %s, and a group can only be revised before its approval.", f.Name, state)
@@ -228,18 +227,18 @@ func Resume(ctx context.Context, s *Session, discard bool) (Resumed, error) {
 		}
 		_ = f.RenderLog()
 	}
-	if f.Phase != workflow.Implementing {
+	if s.phase() != workflow.Implementing {
 		out.Next = f.Next()
 		return out, nil
 	}
-	existed := workspace.Open(s.worktreeDir(), workspace.Branch(f.Name)).Exists()
+	existed := workspace.Open(s.worktreeDir(), workspace.Branch(s.name())).Exists()
 	wt, err := s.worktree(ctx)
 	if err != nil {
 		return out, err
 	}
 	out.Recreated = !existed
-	if head, err := wt.Head(ctx); err == nil && f.State.CheckpointSHA != "" && head != f.State.CheckpointSHA {
-		out.Warnings = append(out.Warnings, fmt.Sprintf("the worktree HEAD (%s) is not the last checkpoint (%s): commits were made outside sdd", short(head), short(f.State.CheckpointSHA)))
+	if head, err := wt.Head(ctx); err == nil && s.run().CheckpointSHA != "" && head != s.run().CheckpointSHA {
+		out.Warnings = append(out.Warnings, fmt.Sprintf("the worktree HEAD (%s) is not the last checkpoint (%s): commits were made outside sdd", short(head), short(s.run().CheckpointSHA)))
 	}
 	dirty, err := wt.Changed(ctx)
 	if err != nil {
@@ -247,7 +246,7 @@ func Resume(ctx context.Context, s *Session, discard bool) (Resumed, error) {
 	}
 	if len(dirty) > 0 {
 		if discard {
-			target := f.State.CheckpointSHA
+			target := s.run().CheckpointSHA
 			if target == "" {
 				if g := s.active(); g != nil {
 					target = g.BaseSHA
@@ -277,7 +276,7 @@ func Resume(ctx context.Context, s *Session, discard bool) (Resumed, error) {
 // Uncommitted changes block it unless force is set.
 func Clean(ctx context.Context, s *Session, force bool) (string, error) {
 	f := s.F
-	wt := workspace.Open(s.worktreeDir(), workspace.Branch(f.Name))
+	wt := workspace.Open(s.worktreeDir(), workspace.Branch(s.name()))
 	if !wt.Exists() {
 		_, _ = workspace.Git{Dir: f.Layout.Root}.Run(ctx, "worktree", "prune")
 		return fmt.Sprintf("there is no worktree at %s: nothing to remove", s.worktreeDir()), nil
@@ -294,6 +293,6 @@ func Clean(ctx context.Context, s *Session, force bool) (string, error) {
 	if err := workspace.Remove(ctx, f.Layout.Root, wt.Dir, force); err != nil {
 		return "", err
 	}
-	_ = s.record(journal.Event{Action: "worktree.clean", Status: journal.Info, Detail: "removed " + f.State.Worktree})
-	return fmt.Sprintf("removed %s; branch %s is kept", f.State.Worktree, wt.Branch), nil
+	_ = s.record(journal.Event{Action: "worktree.clean", Status: journal.Info, Detail: "removed " + s.run().Worktree})
+	return fmt.Sprintf("removed %s; branch %s is kept", s.run().Worktree, wt.Branch), nil
 }

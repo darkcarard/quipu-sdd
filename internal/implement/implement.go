@@ -40,6 +40,52 @@ type Session struct {
 	// Group, when set, is the group the user named (`sdd approve G2`): the
 	// review commands fail unless it is the group they would act on.
 	Group string
+	// Change, when set, is the fix or amendment the session works on instead
+	// of the feature's own implementation: its run, worktree and branch.
+	Change *state.Change
+	// ChangePlan holds the groups of Change (for a fix, its single group);
+	// nil means the feature's plan.
+	ChangePlan *plan.Plan
+}
+
+// run is the implementation the session works on.
+func (s *Session) run() *state.Run {
+	if s.Change != nil {
+		return &s.Change.Run
+	}
+	return &s.F.State.Run
+}
+
+// phase is the phase of the session's run.
+func (s *Session) phase() workflow.Phase {
+	if s.Change != nil {
+		return s.Change.Phase
+	}
+	return s.F.Phase
+}
+
+func (s *Session) setPhase(p workflow.Phase) {
+	if s.Change != nil {
+		s.Change.Phase = p
+		return
+	}
+	s.F.SetPhase(p)
+}
+
+// plan holds the groups of the session's run.
+func (s *Session) plan() *plan.Plan {
+	if s.ChangePlan != nil {
+		return s.ChangePlan
+	}
+	return s.F.Plan
+}
+
+// name keys the run's worktree and branch: the feature, or <feature>-<change>.
+func (s *Session) name() string {
+	if s.Change != nil {
+		return s.F.Name + "-" + s.Change.ID
+	}
+	return s.F.Name
 }
 
 // Errors for the operations a feature's phase does not allow.
@@ -49,10 +95,10 @@ var (
 )
 
 func (s *Session) phaseError() error {
-	return fmt.Errorf("%w: it is in phase %s (next: %s)", ErrNotImplementing, s.F.Phase, s.F.Next())
+	return fmt.Errorf("%w: it is in phase %s (next: %s)", ErrNotImplementing, s.phase(), s.F.Next())
 }
 
-func (s *Session) worktreeDir() string { return s.F.Layout.WorktreeDir(s.F.Name) }
+func (s *Session) worktreeDir() string { return s.F.Layout.WorktreeDir(s.name()) }
 
 // reviewsDir is where review reports live, relative to the worktree root. They
 // stay out of the group's diff and commit; ApproveGroup commits the last one.
@@ -68,13 +114,13 @@ func (s *Session) reviewFile(id string) string {
 // worktree returns the feature worktree, recreating it from its branch if the
 // directory is gone.
 func (s *Session) worktree(ctx context.Context) (*workspace.Worktree, error) {
-	wt, created, err := workspace.Ensure(ctx, s.F.Layout.Root, s.worktreeDir(), s.F.Name)
+	wt, created, err := workspace.Ensure(ctx, s.F.Layout.Root, s.worktreeDir(), s.name())
 	if err != nil {
 		return nil, err
 	}
 	wt.Exclude = []string{s.reviewsDir()}
-	if created && s.F.State.Worktree != "" {
-		_ = s.record(journal.Event{Action: "worktree.repair", Status: journal.Info, Detail: "recreated " + s.F.State.Worktree + " from " + wt.Branch})
+	if created && s.run().Worktree != "" {
+		_ = s.record(journal.Event{Action: "worktree.repair", Status: journal.Info, Detail: "recreated " + s.run().Worktree + " from " + wt.Branch})
 	}
 	return wt, nil
 }
@@ -83,7 +129,7 @@ func (s *Session) record(ev journal.Event) error {
 	if ev.Actor == "" {
 		ev.Actor = s.Who.Actor()
 	}
-	ev.RunID = s.F.State.RunID
+	ev.RunID = s.run().RunID
 	ev.Phase = string(workflow.Implementing)
 	return s.F.Record(ev)
 }
@@ -92,10 +138,10 @@ func (s *Session) save() error { return s.F.SaveState() }
 
 // group returns the state and plan entry of a group.
 func (s *Session) group(id string) (*state.GroupState, plan.Group) {
-	pg, _ := s.F.Plan.Group(id)
-	for i := range s.F.State.Groups {
-		if s.F.State.Groups[i].ID == id {
-			return &s.F.State.Groups[i], pg
+	pg, _ := s.plan().Group(id)
+	for i := range s.run().Groups {
+		if s.run().Groups[i].ID == id {
+			return &s.run().Groups[i], pg
 		}
 	}
 	return nil, pg
@@ -105,11 +151,11 @@ func (s *Session) group(id string) (*state.GroupState, plan.Group) {
 // the progress of groups and tasks that still exist.
 func (s *Session) syncGroups() {
 	old := map[string]state.GroupState{}
-	for _, g := range s.F.State.Groups {
+	for _, g := range s.run().Groups {
 		old[g.ID] = g
 	}
 	var groups []state.GroupState
-	for _, pg := range s.F.Plan.Groups {
+	for _, pg := range s.plan().Groups {
 		g, ok := old[pg.ID]
 		if !ok {
 			g = state.GroupState{ID: pg.ID, Status: workflow.GroupPending}
@@ -128,7 +174,7 @@ func (s *Session) syncGroups() {
 		}
 		groups = append(groups, g)
 	}
-	s.F.State.Groups = groups
+	s.run().Groups = groups
 }
 
 // target returns the active group for a review command, checking it against
@@ -138,7 +184,7 @@ func (s *Session) target() (*state.GroupState, error) {
 	if s.Group == "" || (g != nil && strings.EqualFold(g.ID, s.Group)) {
 		return g, nil
 	}
-	for _, o := range s.F.State.Groups {
+	for _, o := range s.run().Groups {
 		if strings.EqualFold(o.ID, s.Group) {
 			cur := "every group is approved"
 			if g != nil {
@@ -152,9 +198,9 @@ func (s *Session) target() (*state.GroupState, error) {
 
 // active returns the first group that is not approved, or nil when all are.
 func (s *Session) active() *state.GroupState {
-	for i := range s.F.State.Groups {
-		if s.F.State.Groups[i].Status != workflow.GroupApproved {
-			return &s.F.State.Groups[i]
+	for i := range s.run().Groups {
+		if s.run().Groups[i].Status != workflow.GroupApproved {
+			return &s.run().Groups[i]
 		}
 	}
 	return nil
@@ -189,24 +235,24 @@ func Start(ctx context.Context, s *Session) (Started, error) {
 	default:
 		return Started{}, s.phaseError()
 	}
-	wt, created, err := workspace.Ensure(ctx, f.Layout.Root, s.worktreeDir(), f.Name)
+	wt, created, err := workspace.Ensure(ctx, f.Layout.Root, s.worktreeDir(), s.name())
 	if err != nil {
 		return Started{}, err
 	}
-	first := f.Phase == workflow.PlanApproved
-	if first || f.State.RunID == "" {
-		f.State.RunID = newRunID(s.Now)
+	first := s.phase() == workflow.PlanApproved
+	if first || s.run().RunID == "" {
+		s.run().RunID = newRunID(s.Now)
 	}
-	f.State.Worktree = filepath.ToSlash(filepath.Join(".sdd", "worktrees", f.Name))
-	f.State.Branch = wt.Branch
+	s.run().Worktree = filepath.ToSlash(filepath.Join(".sdd", "worktrees", s.name()))
+	s.run().Branch = wt.Branch
 	s.syncGroups()
-	f.SetPhase(workflow.Implementing)
+	s.setPhase(workflow.Implementing)
 	if first {
 		_ = s.record(journal.Event{Action: "implement.start", Status: journal.Info,
 			Hashes: map[string]string{"plan": f.Files[workflow.Plan].Hash},
-			Detail: fmt.Sprintf("worktree %s on branch %s", f.State.Worktree, wt.Branch)})
+			Detail: fmt.Sprintf("worktree %s on branch %s", s.run().Worktree, wt.Branch)})
 	}
-	out := Started{Worktree: f.State.Worktree, Branch: wt.Branch, Created: created, RunID: f.State.RunID}
+	out := Started{Worktree: s.run().Worktree, Branch: wt.Branch, Created: created, RunID: s.run().RunID}
 	g, msg, err := s.openGroup(ctx, wt)
 	if err != nil {
 		return out, err
@@ -224,7 +270,7 @@ func Start(ctx context.Context, s *Session) (Started, error) {
 func (s *Session) openGroup(ctx context.Context, wt *workspace.Worktree) (*state.GroupState, string, error) {
 	g := s.active()
 	if g == nil {
-		s.F.SetPhase(workflow.Implemented)
+		s.setPhase(workflow.Implemented)
 		_ = s.record(journal.Event{Action: "implement.done", Status: journal.Info, Detail: "every group approved"})
 		return nil, "every group is approved; next: " + s.F.Next(), nil
 	}
@@ -240,7 +286,7 @@ func (s *Session) openGroup(ctx context.Context, wt *workspace.Worktree) (*state
 			return nil, "", err
 		}
 		g.Status, g.BaseSHA = workflow.GroupInProgress, head
-		s.F.State.Current = state.Cursor{Group: g.ID}
+		s.run().Current = state.Cursor{Group: g.ID}
 		_, pg := s.group(g.ID)
 		_ = s.record(journal.Event{Action: "group.start", Status: journal.Info, IDs: []string{g.ID}, Detail: pg.Title})
 	}
@@ -274,7 +320,7 @@ func (s *Session) view(g *state.GroupState) GroupView {
 	v := GroupView{ID: g.ID, Title: pg.Title, Layer: pg.Layer, Goal: pg.Goal, Status: string(g.Status),
 		Commit: g.CommitSHA, Attempts: g.Attempts, Revisions: g.Revisions, Feedback: g.Feedback, Verification: g.Verification}
 	for _, t := range g.Tasks {
-		pt, _, _ := s.F.Plan.Task(t.ID)
+		pt, _, _ := s.plan().Task(t.ID)
 		v.Tasks = append(v.Tasks, TaskView{ID: t.ID, Title: pt.Title, Status: string(t.Status), Covers: pt.Covers,
 			Files: pt.Files, Summary: t.Summary, Undeclared: t.Undeclared, Checkpoint: t.CheckpointSHA})
 	}
@@ -288,8 +334,8 @@ func Progress(f *feature.Feature) []GroupView {
 	}
 	s := &Session{F: f}
 	var out []GroupView
-	for i := range f.State.Groups {
-		out = append(out, s.view(&f.State.Groups[i]))
+	for i := range s.run().Groups {
+		out = append(out, s.view(&s.run().Groups[i]))
 	}
 	return out
 }
@@ -340,8 +386,7 @@ type Covered struct {
 // group verification, or a reason to stop. Starting a task or the next group
 // is recorded.
 func TaskNext(ctx context.Context, s *Session) (Next, error) {
-	f := s.F
-	if f.Phase != workflow.Implementing {
+	if s.phase() != workflow.Implementing {
 		return Next{}, s.phaseError()
 	}
 	wt, err := s.worktree(ctx)
@@ -379,7 +424,7 @@ func TaskNext(ctx context.Context, s *Session) (Next, error) {
 		default:
 			continue
 		}
-		f.State.Current = state.Cursor{Group: g.ID, Task: t.ID}
+		s.run().Current = state.Cursor{Group: g.ID, Task: t.ID}
 		// The language profile goes with the group's first task and with a
 		// resumed task (a new session); other tasks get only its path.
 		brief, err := s.brief(t.ID, i == 0 || out.Resumed)
@@ -397,7 +442,7 @@ func TaskNext(ctx context.Context, s *Session) (Next, error) {
 		return out, s.save()
 	}
 
-	f.State.Current = state.Cursor{Group: g.ID}
+	s.run().Current = state.Cursor{Group: g.ID}
 	if g.Feedback != "" {
 		out.Kind, out.Feedback = NextRevision, g.Feedback
 		out.DiffStat, _ = wt.DiffStat(ctx, g.BaseSHA)
@@ -411,7 +456,7 @@ func TaskNext(ctx context.Context, s *Session) (Next, error) {
 
 func (s *Session) brief(taskID string, withProfile bool) (Brief, error) {
 	f := s.F
-	pt, _, ok := f.Plan.Task(taskID)
+	pt, _, ok := s.plan().Task(taskID)
 	if !ok {
 		return Brief{}, fmt.Errorf("task %s is not in the plan", taskID)
 	}
@@ -498,7 +543,7 @@ type Done struct {
 // the plan did not declare for it. On failure the task stays in progress.
 func TaskDone(ctx context.Context, s *Session, summary string) (Done, error) {
 	f := s.F
-	if f.Phase != workflow.Implementing {
+	if s.phase() != workflow.Implementing {
 		return Done{}, s.phaseError()
 	}
 	if f.Technical == nil {
@@ -515,14 +560,14 @@ func TaskDone(ctx context.Context, s *Session, summary string) (Done, error) {
 	if t == nil {
 		return Done{}, errors.New("no task is in progress: call task_next first")
 	}
-	pt, _, _ := f.Plan.Task(t.ID)
+	pt, _, _ := s.plan().Task(t.ID)
 	out := Done{Task: t.ID}
 
 	jr, err := f.Journal()
 	if err != nil {
 		return out, err
 	}
-	started, err := jr.Start(journal.Event{Actor: s.Who.Actor(), RunID: f.State.RunID, Phase: string(workflow.Implementing),
+	started, err := jr.Start(journal.Event{Actor: s.Who.Actor(), RunID: s.run().RunID, Phase: string(workflow.Implementing),
 		Action: "task.verify", IDs: []string{t.ID}})
 	if err != nil {
 		return out, err
@@ -554,8 +599,8 @@ func TaskDone(ctx context.Context, s *Session, summary string) (Done, error) {
 	}
 	out.Commit = sha
 	t.Status, t.CheckpointSHA, t.Summary, t.Undeclared = workflow.TaskDone, sha, strings.TrimSpace(summary), out.Undeclared
-	f.State.CheckpointSHA = sha
-	f.State.Current = state.Cursor{Group: g.ID}
+	s.run().CheckpointSHA = sha
+	s.run().Current = state.Cursor{Group: g.ID}
 	detail := "checkpoint " + short(sha)
 	if len(out.Undeclared) > 0 {
 		detail += "; undeclared files: " + strings.Join(out.Undeclared, ", ")
@@ -586,7 +631,7 @@ type Verified struct {
 // fix attempt, and after limits.max_fix_attempts marks the group failed.
 func GroupVerify(ctx context.Context, s *Session) (Verified, error) {
 	f := s.F
-	if f.Phase != workflow.Implementing {
+	if s.phase() != workflow.Implementing {
 		return Verified{}, s.phaseError()
 	}
 	if f.Technical == nil {
@@ -618,7 +663,7 @@ func GroupVerify(ctx context.Context, s *Session) (Verified, error) {
 	if err != nil {
 		return out, err
 	}
-	started, err := jr.Start(journal.Event{Actor: s.Who.Actor(), RunID: f.State.RunID, Phase: string(workflow.Implementing),
+	started, err := jr.Start(journal.Event{Actor: s.Who.Actor(), RunID: s.run().RunID, Phase: string(workflow.Implementing),
 		Action: "group.verify", IDs: []string{g.ID}})
 	if err != nil {
 		return out, err
@@ -645,7 +690,7 @@ func GroupVerify(ctx context.Context, s *Session) (Verified, error) {
 	var tasks, covers []string
 	for _, task := range g.Tasks {
 		tasks = append(tasks, task.ID)
-		pt, _, _ := f.Plan.Task(task.ID)
+		pt, _, _ := s.plan().Task(task.ID)
 		for _, id := range pt.Covers {
 			if !slices.Contains(covers, id) {
 				covers = append(covers, id)
@@ -655,7 +700,7 @@ func GroupVerify(ctx context.Context, s *Session) (Verified, error) {
 	spec.SortIDs(covers)
 	out.Subject = fmt.Sprintf("feat(%s): %s %s", f.Name, g.ID, pg.Title)
 	msg := workspace.CommitMessage(out.Subject, workspace.Trailers{
-		Feature: f.Name, Group: g.ID, Tasks: tasks, Covers: covers, RunID: f.State.RunID,
+		Feature: f.Name, Group: g.ID, Tasks: tasks, Covers: covers, RunID: s.run().RunID,
 	})
 	sha, err := wt.Squash(ctx, g.BaseSHA, msg)
 	if err != nil {
@@ -664,8 +709,8 @@ func GroupVerify(ctx context.Context, s *Session) (Verified, error) {
 	}
 	out.Commit = sha
 	g.Status, g.CommitSHA, g.Attempts, g.Feedback = workflow.GroupAwaitingReview, sha, 0, ""
-	f.State.CheckpointSHA = sha
-	f.State.Current = state.Cursor{Group: g.ID}
+	s.run().CheckpointSHA = sha
+	s.run().Current = state.Cursor{Group: g.ID}
 	if _, err := jr.End(started, journal.Completed, journal.Event{IDs: append([]string{g.ID}, covers...), Detail: "passed"}); err != nil {
 		return out, err
 	}

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/darkcarard/quipu-sdd/internal/workflow"
@@ -120,18 +121,95 @@ type FeatureState struct {
 
 	Phase     workflow.Phase                          `json:"phase"`
 	Approvals map[workflow.Artifact]workflow.Approval `json:"approvals,omitempty"`
-	Groups    []GroupState                            `json:"groups,omitempty"`
-	Current   Cursor                                  `json:"current"`
-	RunID     string                                  `json:"run_id,omitempty"`
-	Worktree  string                                  `json:"worktree,omitempty"`
-	Branch    string                                  `json:"branch,omitempty"`
+	// Run is the feature's own implementation (its fields are stored inline).
+	Run
+	// Changes are the fixes and amendments made after the merge, oldest first.
+	Changes   []Change  `json:"changes,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// Run is one implementation on its own worktree and branch: a feature's, or
+// a fix's or amendment's after the merge.
+type Run struct {
+	Groups   []GroupState `json:"groups,omitempty"`
+	Current  Cursor       `json:"current"`
+	RunID    string       `json:"run_id,omitempty"`
+	Worktree string       `json:"worktree,omitempty"`
+	Branch   string       `json:"branch,omitempty"`
 	// CheckpointSHA is the last commit known to contain finished work.
 	CheckpointSHA string `json:"checkpoint_sha,omitempty"`
 	// ValidatedSHA is the branch commit that the last passing validation checked.
 	ValidatedSHA string `json:"validated_sha,omitempty"`
 	// Merged records `sdd merge`.
-	Merged    *Merge    `json:"merged,omitempty"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Merged *Merge `json:"merged,omitempty"`
+}
+
+// Kinds of change.
+const (
+	Fix       = "fix"
+	Amendment = "amendment"
+)
+
+// Change is a fix or an amendment of a merged (or, for a fix, baseline)
+// feature, with its own implementation run. See docs/design/M9.md.
+type Change struct {
+	ID    string         `json:"id"`   // F1, A1, … numbered per kind and feature, never reused
+	Kind  string         `json:"kind"` // Fix or Amendment
+	Title string         `json:"title"`
+	Phase workflow.Phase `json:"phase"`
+	// Anchors are the acceptance criteria a fix makes the code meet.
+	Anchors []string `json:"anchors,omitempty"`
+	// Approval is the user's approval of the fix record.
+	Approval *workflow.Approval `json:"approval,omitempty"`
+	OpenedBy string             `json:"opened_by"`
+	OpenedAt time.Time          `json:"opened_at"`
+	// Dropped records `sdd fix|amend drop`: closed without merging.
+	Dropped *Stamp `json:"dropped,omitempty"`
+	Run
+}
+
+// Stamp records who did something and when.
+type Stamp struct {
+	By string    `json:"by"`
+	At time.Time `json:"at"`
+}
+
+// Open reports whether the change is still in progress.
+func (c Change) Open() bool { return c.Dropped == nil && c.Merged == nil }
+
+// OpenChange returns the change in progress, or nil.
+func (s *FeatureState) OpenChange() *Change {
+	for i := range s.Changes {
+		if s.Changes[i].Open() {
+			return &s.Changes[i]
+		}
+	}
+	return nil
+}
+
+// Change returns the change with id (case-insensitive), or nil.
+func (s *FeatureState) Change(id string) *Change {
+	for i := range s.Changes {
+		if strings.EqualFold(s.Changes[i].ID, id) {
+			return &s.Changes[i]
+		}
+	}
+	return nil
+}
+
+// NextChangeID returns the next free ID for a kind: F1, F2, … or A1, A2, ….
+func (s *FeatureState) NextChangeID(kind string) string {
+	prefix := "F"
+	if kind == Amendment {
+		prefix = "A"
+	}
+	n := 0
+	for _, c := range s.Changes {
+		if c.Kind == kind {
+			n++
+		}
+	}
+	return fmt.Sprintf("%s%d", prefix, n+1)
 }
 
 // Merge records where a validated feature's branch was merged.

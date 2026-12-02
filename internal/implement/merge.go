@@ -33,11 +33,11 @@ func Merge(ctx context.Context, s *Session) (Merged, error) {
 		return Merged{}, err
 	}
 	f := s.F
-	out := Merged{Branch: workspace.Branch(f.Name)}
-	if f.State.Merged != nil {
-		return out, fmt.Errorf("%s was already merged into %s (%s)", f.Name, f.State.Merged.Into, short(f.State.Merged.SHA))
+	out := Merged{Branch: workspace.Branch(s.name())}
+	if s.run().Merged != nil {
+		return out, fmt.Errorf("%s was already merged into %s (%s)", f.Name, s.run().Merged.Into, short(s.run().Merged.SHA))
 	}
-	if f.Phase != workflow.Validated {
+	if s.phase() != workflow.Validated {
 		return out, fmt.Errorf("%s is in phase %s: only a validated feature can be merged (next: %s)", f.Name, f.Phase, f.Next())
 	}
 	repo := workspace.Git{Dir: f.Layout.Root}
@@ -48,13 +48,13 @@ func Merge(ctx context.Context, s *Session) (Merged, error) {
 	out.Into = into
 	// target is the validated work: the branch head, or, once the branch is
 	// gone, the validated commit (the last group commit for older states).
-	target := f.State.ValidatedSHA
-	if target == "" && len(f.State.Groups) > 0 {
-		target = f.State.Groups[len(f.State.Groups)-1].CommitSHA
+	target := s.run().ValidatedSHA
+	if target == "" && len(s.run().Groups) > 0 {
+		target = s.run().Groups[len(s.run().Groups)-1].CommitSHA
 	}
 	head, berr := repo.Run(ctx, "rev-parse", "--verify", "--quiet", "refs/heads/"+out.Branch)
 	if berr == nil {
-		if v := f.State.ValidatedSHA; v != "" && v != head {
+		if v := s.run().ValidatedSHA; v != "" && v != head {
 			return out, fmt.Errorf("%s moved since it was validated (%s, now %s): run `sdd validate %s` again", out.Branch, short(v), short(head), f.Name)
 		}
 		target = head
@@ -96,8 +96,8 @@ func Merge(ctx context.Context, s *Session) (Merged, error) {
 	case out.FF:
 		how = "fast-forward"
 	}
-	f.State.Merged = &state.Merge{Into: into, SHA: out.SHA, FF: out.FF, Outside: out.Already, By: s.Who.Actor(), At: s.Now}
-	_ = f.Record(journal.Event{Actor: s.Who.Actor(), RunID: f.State.RunID, Phase: string(f.Phase), Action: "feature.merge",
+	s.run().Merged = &state.Merge{Into: into, SHA: out.SHA, FF: out.FF, Outside: out.Already, By: s.Who.Actor(), At: s.Now}
+	_ = f.Record(journal.Event{Actor: s.Who.Actor(), RunID: s.run().RunID, Phase: string(f.Phase), Action: "feature.merge",
 		Status: journal.Info, Detail: fmt.Sprintf("%s merged into %s at %s (%s)", out.Branch, into, short(out.SHA), how)})
 
 	if wt.Exists() {
@@ -105,8 +105,8 @@ func Merge(ctx context.Context, s *Session) (Merged, error) {
 			out.Warning = fmt.Sprintf("the worktree was kept: %v", err)
 		} else {
 			out.Removed = true
-			_ = f.Record(journal.Event{Actor: s.Who.Actor(), RunID: f.State.RunID, Phase: string(f.Phase), Action: "worktree.clean",
-				Status: journal.Info, Detail: "removed " + f.State.Worktree})
+			_ = f.Record(journal.Event{Actor: s.Who.Actor(), RunID: s.run().RunID, Phase: string(f.Phase), Action: "worktree.clean",
+				Status: journal.Info, Detail: "removed " + s.run().Worktree})
 		}
 	}
 	if err := s.save(); err != nil {
