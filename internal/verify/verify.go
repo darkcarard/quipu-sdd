@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -41,6 +42,27 @@ type Result struct {
 	TimedOut bool          `json:"timed_out,omitempty"`
 	Duration time.Duration `json:"duration"`
 	Output   string        `json:"output,omitempty"` // tail of stdout+stderr
+	// Cached and Packages count the `go test` package results in the output
+	// and how many of them came from Go's test cache, so a fast pass is
+	// visibly a cached one.
+	Cached   int `json:"cached,omitempty"`
+	Packages int `json:"packages,omitempty"`
+}
+
+// goTestResult matches a passing package line of `go test`:
+// "ok  \tpkg\t0.012s" or "ok  \tpkg\t(cached)".
+var goTestResult = regexp.MustCompile(`(?m)^ok\s+\S+\s+(\(cached\)|[0-9.]+s)`)
+
+// countGoTests returns how many `go test` package results output has, and
+// how many were cached.
+func countGoTests(output string) (cached, packages int) {
+	for _, m := range goTestResult.FindAllStringSubmatch(output, -1) {
+		packages++
+		if m[1] == "(cached)" {
+			cached++
+		}
+	}
+	return cached, packages
 }
 
 // Run executes steps in order in dir and stops at the first failure. A step
@@ -82,6 +104,7 @@ func runOne(ctx context.Context, dir string, opts Options, s Step) Result {
 	start := time.Now()
 	err := cmd.Run()
 	r := Result{Name: s.Name, Command: s.Command, Duration: time.Since(start).Round(time.Millisecond), Output: tail(buf.String(), opts.Tail)}
+	r.Cached, r.Packages = countGoTests(buf.String())
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
@@ -124,7 +147,11 @@ func Summary(results []Result) string {
 		case !r.Passed:
 			status = fmt.Sprintf("FAILED (exit %d)", r.ExitCode)
 		}
-		fmt.Fprintf(&sb, "%-11s %s  [%s, %s]\n", r.Name+":", status, r.Command, r.Duration)
+		cached := ""
+		if r.Cached > 0 {
+			cached = fmt.Sprintf(", %d of %d packages cached by go test", r.Cached, r.Packages)
+		}
+		fmt.Fprintf(&sb, "%-11s %s  [%s, %s%s]\n", r.Name+":", status, r.Command, r.Duration, cached)
 	}
 	for _, r := range results {
 		if !r.Passed {

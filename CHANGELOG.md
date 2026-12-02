@@ -15,6 +15,8 @@ To update: `go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`, then `sd
 
 - The plan's "keep features to roughly 3–8 groups" warning counts only the original plan's groups, not those added by amendments (each amendment has its own limit, `limits.amend_max_groups`).
 
+- `task_done`, `group_verify` and validation say when `go test` took results from its cache (`[go test ./..., 97ms, 12 of 12 packages cached by go test]`), so a fast pass is not a mystery. To run every test every time, write `go test -count=1 ./...` in the technical spec's commands.
+
 ### Changed
 - `guide change` says when an amendment edits an ID in place (an FR narrowed while its ACs stay valid; an AC whose tests still prove the new text) and when it retires it for a new ID (an AC whose expected outcome changes).
 

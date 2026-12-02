@@ -84,7 +84,7 @@ commands:
   integration: go test -tags=integration ./...
 ```
 
-`build`, `lint` and `test` are required **[lint]**; an empty `integration` command is a warning, because `sdd validate` then runs no integration tests. A missing `.sdd/profiles/<language>.md` is a warning.
+`build`, `lint` and `test` are required **[lint]**; an empty `integration` command is a warning, because `sdd validate` then runs no integration tests. A missing `.sdd/profiles/<language>.md` is a warning. sdd runs the commands as written: `go test` reuses cached results of unchanged packages, and the verify output says so (`2 of 3 packages cached by go test`); write `go test -count=1 ./...` to run every test every time.
 
 Required sections **[lint]**:
 1. Overview

@@ -53,3 +53,18 @@ func TestTail(t *testing.T) {
 		t.Errorf("tail of a failing step = %q", out)
 	}
 }
+
+func TestSummaryShowsGoTestCache(t *testing.T) {
+	out := "ok  \texample.com/a\t(cached)\nok  \texample.com/b\t0.012s\n?   \texample.com/c\t[no test files]\nok  \texample.com/d\t(cached)\n"
+	cached, packages := countGoTests(out)
+	if cached != 2 || packages != 3 {
+		t.Fatalf("countGoTests = %d, %d; want 2, 3", cached, packages)
+	}
+	s := Summary([]Result{{Name: "test", Command: "go test ./...", Passed: true, Duration: 97 * time.Millisecond, Cached: cached, Packages: packages}})
+	if !strings.Contains(s, "[go test ./..., 97ms, 2 of 3 packages cached by go test]") {
+		t.Errorf("summary = %q", s)
+	}
+	if s := Summary([]Result{{Name: "lint", Command: "go vet ./...", Passed: true}}); strings.Contains(s, "cached") {
+		t.Errorf("summary without go test results mentions the cache: %q", s)
+	}
+}
