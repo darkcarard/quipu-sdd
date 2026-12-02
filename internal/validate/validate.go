@@ -129,8 +129,8 @@ func CheckCode(ctx context.Context, f *feature.Feature) (diag.List, trace.Links,
 	root := workspace.Git{Dir: f.Layout.Root}
 	branch := workspace.Branch(f.Name)
 	ref := branch
-	if _, err := root.Run(ctx, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err != nil {
-		ref = "HEAD" // the branch was merged and deleted
+	if _, err := root.Run(ctx, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err != nil || f.Merged() {
+		ref = "HEAD" // the branch was merged (and maybe deleted): the code, fixes included, is in the project
 	}
 	where := "branch " + branch
 
@@ -425,7 +425,7 @@ func Index(ctx context.Context, f *feature.Feature) (*trace.Index, diag.List, er
 				tests[id] = append(tests[id], fmt.Sprintf("%s:%d", r.File, r.Line))
 			}
 		}
-		ix.Link(trace.Links{Tests: tests})
+		ix.Link(withChanges(trace.Links{Commits: map[string][]string{}, Tests: tests}, f))
 		return ix, nil, nil
 	}
 	if !started(f) {
@@ -435,7 +435,7 @@ func Index(ctx context.Context, f *feature.Feature) (*trace.Index, diag.List, er
 	if err != nil {
 		return ix, ds, err
 	}
-	ix.Link(links)
+	ix.Link(withChanges(links, f))
 	return ix, ds, nil
 }
 

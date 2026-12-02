@@ -146,6 +146,26 @@ func FormatDetail(d Detail) string {
 		fmt.Fprintf(&sb, "\nImplementation (%s):\n", strings.Join(where, ", "))
 		sb.WriteString(FormatGroups(d.Groups))
 	}
+	if len(d.Changes) > 0 {
+		sb.WriteString("\nFixes and amendments:\n")
+		tw := tabwriter.NewWriter(&sb, 0, 0, 2, ' ', 0)
+		for _, c := range d.Changes {
+			detail := c.Title
+			if len(c.Anchors) > 0 {
+				detail += " (" + strings.Join(c.Anchors, ", ") + ")"
+			}
+			if c.Worktree != "" {
+				detail += "; worktree " + c.Worktree
+			}
+			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", c.ID, c.Kind, c.Phase, detail)
+		}
+		_ = tw.Flush()
+		for _, c := range d.Changes {
+			if len(c.Groups) > 0 {
+				sb.WriteString(FormatGroups(c.Groups))
+			}
+		}
+	}
 	if d.Lock != "" {
 		fmt.Fprintf(&sb, "\nLock: %s\n", d.Lock)
 	}
@@ -310,6 +330,9 @@ func FormatDone(d implement.Done) string {
 func FormatVerified(v implement.Verified) string {
 	var sb strings.Builder
 	sb.WriteString(verify.Summary(v.Results))
+	for _, p := range v.Problems {
+		fmt.Fprintf(&sb, "fix check: %s\n", p)
+	}
 	if v.Passed {
 		fmt.Fprintf(&sb, "\n%s verified and committed: %s %s\n", v.Group, ShortSHA(v.Commit), v.Subject)
 	}

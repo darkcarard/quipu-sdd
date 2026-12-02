@@ -490,25 +490,18 @@ func (f *Feature) Next() string {
 	case workflow.PlanApproved:
 		return fmt.Sprintf("start implementing with `sdd implement %s` (creates the worktree and branch sdd/%s), then %s", n, n, Skill("sdd-implement", n))
 	case workflow.Implementing:
-		for _, g := range f.State.Groups {
-			switch g.Status {
-			case workflow.GroupApproved:
-				continue
-			case workflow.GroupAwaitingReview:
-				return fmt.Sprintf("review %s with `sdd review %s`, then `sdd approve %s` or `sdd revise %s -m \"<what to change>\"`", g.ID, g.ID, g.ID, g.ID)
-			case workflow.GroupFailed:
-				return fmt.Sprintf("%s failed verification: inspect .sdd/worktrees/%s, then give the agent guidance with `sdd revise %s -m \"<guidance>\"`", g.ID, n, g.ID)
-			case workflow.GroupInProgress:
-				return fmt.Sprintf("continue %s with your agent (%s)", g.ID, Skill("sdd-implement", n))
-			}
-			return fmt.Sprintf("start %s with your agent (%s)", g.ID, Skill("sdd-implement", n))
-		}
-		return fmt.Sprintf("continue with your agent (%s)", Skill("sdd-implement", n))
+		return groupsNext(n, n, f.State.Groups)
 	case workflow.Implemented:
 		return fmt.Sprintf("run `sdd validate %s` (integration tests and every consistency check; writes report.md)", n)
 	case workflow.Baselined:
+		if c := f.State.OpenChange(); c != nil {
+			return f.changeNext(c)
+		}
 		return fmt.Sprintf("nothing: the baseline is approved. New features that build on this code declare `depends_on: [%s]`; if one changes adopted behavior, revise this baseline's specs and re-approve them", n)
 	case workflow.Validated:
+		if c := f.State.OpenChange(); c != nil && f.Merged() {
+			return f.changeNext(c)
+		}
 		if m := f.State.Merged; m != nil {
 			if errata := f.Errata(); len(errata) > 0 {
 				a := errata[0]
@@ -529,4 +522,43 @@ func (f *Feature) Next() string {
 		return fmt.Sprintf("merge it with `sdd merge %s` (into the branch checked out in the project, from any directory; removes the worktree), or merge sdd/%s your own way (PR, rebase) and then run `sdd merge %s` to record it", n, n, n)
 	}
 	return ""
+}
+
+// groupsNext is the next step of a run whose groups are being implemented;
+// worktree names its directory under .sdd/worktrees.
+func groupsNext(feature, worktree string, groups []state.GroupState) string {
+	for _, g := range groups {
+		switch g.Status {
+		case workflow.GroupApproved:
+			continue
+		case workflow.GroupAwaitingReview:
+			return fmt.Sprintf("review %s with `sdd review %s`, then `sdd approve %s` or `sdd revise %s -m \"<what to change>\"`", g.ID, g.ID, g.ID, g.ID)
+		case workflow.GroupFailed:
+			return fmt.Sprintf("%s failed verification: inspect .sdd/worktrees/%s, then give the agent guidance with `sdd revise %s -m \"<guidance>\"`", g.ID, worktree, g.ID)
+		case workflow.GroupInProgress:
+			return fmt.Sprintf("continue %s with your agent (%s)", g.ID, Skill("sdd-implement", feature))
+		}
+		return fmt.Sprintf("start %s with your agent (%s)", g.ID, Skill("sdd-implement", feature))
+	}
+	return fmt.Sprintf("continue with your agent (%s)", Skill("sdd-implement", feature))
+}
+
+// changeNext is the next step of the feature's open fix or amendment.
+func (f *Feature) changeNext(c *state.Change) string {
+	n := f.Name
+	switch c.Phase {
+	case workflow.ChangeDrafting:
+		if c.Kind == state.Fix {
+			return fmt.Sprintf("review %s, then the user approves the fix with `sdd fix approve %s %s`", FixRel(n, c.ID), n, c.ID)
+		}
+	case workflow.ChangeApproved:
+		return fmt.Sprintf("start %s with `sdd implement %s` (creates the worktree and branch sdd/%s-%s), then %s", c.ID, n, n, c.ID, Skill("sdd-implement", n))
+	case workflow.Implementing:
+		return groupsNext(n, n+"-"+c.ID, c.Groups)
+	case workflow.Implemented:
+		return fmt.Sprintf("run `sdd validate %s` (validates %s: integration tests and every consistency check)", n, c.ID)
+	case workflow.Validated:
+		return fmt.Sprintf("merge %s with `sdd merge %s` (into the branch checked out in the project; removes its worktree)", c.ID, n)
+	}
+	return fmt.Sprintf("%s %s is %s", c.Kind, c.ID, c.Phase)
 }

@@ -152,8 +152,7 @@ func ReviseGroup(ctx context.Context, s *Session, feedback string) (GroupView, e
 	if feedback == "" {
 		return GroupView{}, errors.New("feedback is required: say what the agent should change")
 	}
-	f := s.F
-	switch f.Phase {
+	switch s.phase() {
 	case workflow.Implementing:
 	case workflow.Implemented, workflow.Validated:
 		return GroupView{}, s.tooLateToRevise()
@@ -178,6 +177,9 @@ func ReviseGroup(ctx context.Context, s *Session, feedback string) (GroupView, e
 // be revised, and what to do instead.
 func (s *Session) tooLateToRevise() error {
 	f := s.F
+	if c := s.Change; c != nil {
+		return fmt.Errorf("%w: %s %s cannot be revised: its work is approved (next: %s)", ErrNotImplementing, c.Kind, c.ID, f.Next())
+	}
 	state := "every group is approved"
 	if f.Merged() {
 		state = "it is merged"
@@ -186,7 +188,8 @@ func (s *Session) tooLateToRevise() error {
 	}
 	msg := fmt.Sprintf("%s cannot be revised: %s, and a group can only be revised before its approval.", f.Name, state)
 	if f.Merged() {
-		msg += " To correct the wording of its specs or plan, edit them and approve the erratum (same IDs)."
+		msg += fmt.Sprintf(" If the code does not meet an approved acceptance criterion, open a fix: `sdd fix new %s <AC-###> --title \"<defect>\"`."+
+			" To correct the wording of its specs or plan, edit them and approve the erratum (same IDs).", f.Name)
 	} else {
 		msg += fmt.Sprintf(" Next for it: %s.", f.Next())
 	}

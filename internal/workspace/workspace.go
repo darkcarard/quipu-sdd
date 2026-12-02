@@ -20,6 +20,7 @@ import (
 type Trailers struct {
 	Feature string
 	Group   string
+	Fix     string // a fix's ID: its commit has no group
 	Tasks   []string
 	Covers  []string
 	Review  string // the group whose review report the commit holds
@@ -36,6 +37,7 @@ func (t Trailers) String() string {
 	}
 	line("SDD-Feature", t.Feature)
 	line("SDD-Group", t.Group)
+	line("SDD-Fix", t.Fix)
 	line("SDD-Tasks", strings.Join(t.Tasks, ", "))
 	line("SDD-Covers", strings.Join(t.Covers, ", "))
 	line("SDD-Review", t.Review)
@@ -260,6 +262,34 @@ func (w *Worktree) diff(ctx context.Context, base, head string, flags ...string)
 		args = append(args, head)
 	}
 	return w.git.Run(ctx, append(args, w.pathspec()...)...)
+}
+
+// FileStat is the size of one file's change.
+type FileStat struct {
+	Path    string
+	Added   int
+	Deleted int
+	Binary  bool
+}
+
+// NumStat returns the per-file size of the changes from base to the working tree.
+func (w *Worktree) NumStat(ctx context.Context, base string) ([]FileStat, error) {
+	out, err := w.diff(ctx, base, "", "--numstat", "--no-renames")
+	if err != nil {
+		return nil, err
+	}
+	var stats []FileStat
+	for _, line := range strings.Split(out, "\n") {
+		parts := strings.SplitN(line, "\t", 3)
+		if len(parts) != 3 {
+			continue
+		}
+		st := FileStat{Path: parts[2], Binary: parts[0] == "-"}
+		fmt.Sscan(parts[0], &st.Added)
+		fmt.Sscan(parts[1], &st.Deleted)
+		stats = append(stats, st)
+	}
+	return stats, nil
 }
 
 // Change is one file changed between two revisions.

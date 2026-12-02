@@ -38,7 +38,7 @@ func Merge(ctx context.Context, s *Session) (Merged, error) {
 		return out, fmt.Errorf("%s was already merged into %s (%s)", f.Name, s.run().Merged.Into, short(s.run().Merged.SHA))
 	}
 	if s.phase() != workflow.Validated {
-		return out, fmt.Errorf("%s is in phase %s: only a validated feature can be merged (next: %s)", f.Name, f.Phase, f.Next())
+		return out, fmt.Errorf("%s is in phase %s: only a validated feature can be merged (next: %s)", f.Name, s.phase(), f.Next())
 	}
 	repo := workspace.Git{Dir: f.Layout.Root}
 	into, err := repo.CurrentBranch(ctx)
@@ -97,7 +97,11 @@ func Merge(ctx context.Context, s *Session) (Merged, error) {
 		how = "fast-forward"
 	}
 	s.run().Merged = &state.Merge{Into: into, SHA: out.SHA, FF: out.FF, Outside: out.Already, By: s.Who.Actor(), At: s.Now}
-	_ = f.Record(journal.Event{Actor: s.Who.Actor(), RunID: s.run().RunID, Phase: string(f.Phase), Action: "feature.merge",
+	action := "feature.merge"
+	if s.Change != nil {
+		s.Change.Phase, action = workflow.ChangeMerged, "change.merge"
+	}
+	_ = f.Record(journal.Event{Actor: s.Who.Actor(), RunID: s.run().RunID, Phase: string(f.Phase), Action: action,
 		Status: journal.Info, Detail: fmt.Sprintf("%s merged into %s at %s (%s)", out.Branch, into, short(out.SHA), how)})
 
 	if wt.Exists() {

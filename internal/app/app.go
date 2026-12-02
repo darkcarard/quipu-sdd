@@ -201,6 +201,12 @@ func (a *App) Lint(arg string) (Report, error) {
 				ds = append(ds, f.Lint(art)...)
 			}
 		}
+		if c := f.State.OpenChange(); c != nil && c.Kind == state.Fix {
+			if _, fds, err := f.LoadFix(c.ID); err == nil {
+				n++
+				ds = append(ds, fds...)
+			}
+		}
 		return n, ds
 	})
 }
@@ -239,6 +245,9 @@ func summarize(f *feature.Feature) Summary {
 	}
 	if f.Baseline() && !f.Files[workflow.Plan].Exists {
 		s.Plan = "n/a" // a baseline documents existing code: it has no plan
+	}
+	if c := f.State.OpenChange(); c != nil {
+		s.Phase += fmt.Sprintf(" · %s %s %s", c.Kind, c.ID, c.Phase)
 	}
 	return s
 }
@@ -298,6 +307,19 @@ type Detail struct {
 	// only set while they exist.
 	MergedInto string `json:"merged_into,omitempty"`
 	MergedSHA  string `json:"merged_sha,omitempty"`
+	// Changes are the fixes and amendments after the merge, oldest first.
+	Changes []ChangeView `json:"changes,omitempty"`
+}
+
+// ChangeView describes a fix or an amendment.
+type ChangeView struct {
+	ID       string                `json:"id"`
+	Kind     string                `json:"kind"`
+	Title    string                `json:"title"`
+	Phase    string                `json:"phase"`
+	Anchors  []string              `json:"anchors,omitempty"`
+	Worktree string                `json:"worktree,omitempty"`
+	Groups   []implement.GroupView `json:"groups,omitempty"`
 }
 
 // Status returns the detailed status of one feature.
@@ -321,6 +343,19 @@ func (a *App) Status(arg string) (Detail, error) {
 	}
 	if f.Saved && f.State.Phase != f.Phase {
 		d.StoredPhase = string(f.State.Phase)
+	}
+	for i := range f.State.Changes {
+		c := &f.State.Changes[i]
+		v := ChangeView{ID: c.ID, Kind: c.Kind, Title: c.Title, Phase: string(c.Phase), Anchors: c.Anchors}
+		if c.Open() && c.Worktree != "" {
+			v.Worktree = c.Worktree
+		}
+		if c.Open() && len(c.Groups) > 0 {
+			s := &implement.Session{F: f}
+			attachChange(s)
+			v.Groups = implement.ProgressOf(s)
+		}
+		d.Changes = append(d.Changes, v)
 	}
 	for _, art := range workflow.Artifacts() {
 		st := f.Statuses[art]

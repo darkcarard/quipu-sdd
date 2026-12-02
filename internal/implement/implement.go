@@ -228,8 +228,8 @@ type Started struct {
 // when no other group is open.
 func Start(ctx context.Context, s *Session) (Started, error) {
 	f := s.F
-	switch f.Phase {
-	case workflow.PlanApproved, workflow.Implementing:
+	switch s.phase() {
+	case workflow.PlanApproved, workflow.ChangeApproved, workflow.Implementing:
 	case workflow.Implemented:
 		return Started{Message: "every group is approved; next: " + f.Next()}, nil
 	default:
@@ -239,7 +239,7 @@ func Start(ctx context.Context, s *Session) (Started, error) {
 	if err != nil {
 		return Started{}, err
 	}
-	first := s.phase() == workflow.PlanApproved
+	first := s.phase() == workflow.PlanApproved || s.phase() == workflow.ChangeApproved
 	if first || s.run().RunID == "" {
 		s.run().RunID = newRunID(s.Now)
 	}
@@ -248,9 +248,14 @@ func Start(ctx context.Context, s *Session) (Started, error) {
 	s.syncGroups()
 	s.setPhase(workflow.Implementing)
 	if first {
-		_ = s.record(journal.Event{Action: "implement.start", Status: journal.Info,
-			Hashes: map[string]string{"plan": f.Files[workflow.Plan].Hash},
-			Detail: fmt.Sprintf("worktree %s on branch %s", s.run().Worktree, wt.Branch)})
+		ev := journal.Event{Action: "implement.start", Status: journal.Info,
+			Detail: fmt.Sprintf("worktree %s on branch %s", s.run().Worktree, wt.Branch)}
+		if s.Change != nil {
+			ev.Action, ev.IDs = "change.start", []string{s.Change.ID}
+		} else {
+			ev.Hashes = map[string]string{"plan": f.Files[workflow.Plan].Hash}
+		}
+		_ = s.record(ev)
 	}
 	out := Started{Worktree: s.run().Worktree, Branch: wt.Branch, Created: created, RunID: s.run().RunID}
 	g, msg, err := s.openGroup(ctx, wt)
@@ -333,6 +338,19 @@ func Progress(f *feature.Feature) []GroupView {
 		return nil
 	}
 	s := &Session{F: f}
+	var out []GroupView
+	for i := range s.run().Groups {
+		out = append(out, s.view(&s.run().Groups[i]))
+	}
+	return out
+}
+
+// ProgressOf returns the view of every group of the session's run (a
+// change's, when the session has one).
+func ProgressOf(s *Session) []GroupView {
+	if s.plan() == nil {
+		return nil
+	}
 	var out []GroupView
 	for i := range s.run().Groups {
 		out = append(out, s.view(&s.run().Groups[i]))
@@ -588,7 +606,7 @@ func TaskDone(ctx context.Context, s *Session, summary string) (Done, error) {
 	}
 	out.NoChanges = len(changed) == 0
 	for _, c := range changed {
-		if !slices.Contains(pt.Files, c) {
+		if len(pt.Files) > 0 && !slices.Contains(pt.Files, c) { // a fix's task declares no files
 			out.Undeclared = append(out.Undeclared, c)
 		}
 	}
@@ -622,6 +640,9 @@ type Verified struct {
 	Commit   string
 	Subject  string
 	Results  []verify.Result
+	// Problems are the failed checks of a fix (specs untouched, regression
+	// test, size), besides the commands.
+	Problems []string
 	Next     string
 }
 
@@ -669,12 +690,24 @@ func GroupVerify(ctx context.Context, s *Session) (Verified, error) {
 		return out, err
 	}
 	results, ok := verify.Run(ctx, wt.Dir, s.verifyOptions(), s.steps("build", "lint", "test")...)
-	out.Results, out.Passed = results, ok
+	if s.fixing() {
+		if out.Problems, err = s.fixProblems(ctx, wt, g.BaseSHA); err != nil {
+			_, _ = jr.End(started, journal.Failed, journal.Event{Detail: err.Error()})
+			return out, err
+		}
+	}
+	out.Results, out.Passed = results, ok && len(out.Problems) == 0
 	g.Verification = verify.Summary(results)
-	if !ok {
+	if len(out.Problems) > 0 {
+		g.Verification += "\n" + strings.Join(out.Problems, "\n")
+	}
+	if !out.Passed {
 		g.Attempts++
 		out.Attempts = g.Attempts
 		detail := fmt.Sprintf("attempt %d: %s", g.Attempts, lastLine(results))
+		if len(out.Problems) > 0 {
+			detail = fmt.Sprintf("attempt %d: %s", g.Attempts, strings.Join(out.Problems, "; "))
+		}
 		if s.Limits.MaxFixAttempts > 0 && g.Attempts >= s.Limits.MaxFixAttempts {
 			g.Status, out.Failed = workflow.GroupFailed, true
 			out.Next = fmt.Sprintf("stop: %s failed verification %d times; tell the user, who decides with `sdd revise %s -m \"<guidance>\"`",
@@ -699,9 +732,12 @@ func GroupVerify(ctx context.Context, s *Session) (Verified, error) {
 	}
 	spec.SortIDs(covers)
 	out.Subject = fmt.Sprintf("feat(%s): %s %s", f.Name, g.ID, pg.Title)
-	msg := workspace.CommitMessage(out.Subject, workspace.Trailers{
-		Feature: f.Name, Group: g.ID, Tasks: tasks, Covers: covers, RunID: s.run().RunID,
-	})
+	trailers := workspace.Trailers{Feature: f.Name, Group: g.ID, Tasks: tasks, Covers: covers, RunID: s.run().RunID}
+	if s.fixing() {
+		out.Subject = fmt.Sprintf("fix(%s): %s %s", f.Name, g.ID, pg.Title)
+		trailers = workspace.Trailers{Feature: f.Name, Fix: g.ID, Covers: covers, RunID: s.run().RunID}
+	}
+	msg := workspace.CommitMessage(out.Subject, trailers)
 	sha, err := wt.Squash(ctx, g.BaseSHA, msg)
 	if err != nil {
 		_, _ = jr.End(started, journal.Failed, journal.Event{Detail: err.Error()})

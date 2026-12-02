@@ -24,7 +24,8 @@ var files embed.FS
 var Names = []string{"claude", "codex", "antigravity", "generic"}
 
 // DeniedCommands are the human-only commands the agent must not run.
-var DeniedCommands = []string{"sdd spec approve", "sdd plan approve", "sdd approve", "sdd revise", "sdd resume", "sdd clean", "sdd merge"}
+var DeniedCommands = []string{"sdd spec approve", "sdd plan approve", "sdd approve", "sdd revise", "sdd resume", "sdd clean", "sdd merge",
+	"sdd fix approve", "sdd fix drop", "sdd amend drop"}
 
 // File is one integration file.
 type File struct {
@@ -188,10 +189,17 @@ prefix_rule(
 )
 
 prefix_rule(
-    pattern = ["sdd", ["spec", "plan"], "approve"],
+    pattern = ["sdd", ["spec", "plan", "fix"], "approve"],
     decision = "forbidden",
     justification = "sdd approvals belong to the user: ask them to run it",
-    match = ["sdd spec approve demo --functional", "sdd plan approve demo"],
+    match = ["sdd spec approve demo --functional", "sdd plan approve demo", "sdd fix approve demo F1"],
+)
+
+prefix_rule(
+    pattern = ["sdd", ["fix", "amend"], "drop"],
+    decision = "forbidden",
+    justification = "dropping a fix or an amendment belongs to the user: ask them to run it",
+    match = ["sdd fix drop demo F1", "sdd amend drop demo A1"],
 )
 `
 

@@ -268,6 +268,25 @@ Once merged, a feature's code is part of the project, so its specs can still be 
 
 `sdd validate` on a merged feature runs the integration command and the checks in the project checkout (its code now lives there), removes a leftover worktree that has no uncommitted changes, and commits the feature's records. `sdd clean` on a merged feature also commits them.
 
+### Fixes after the merge
+
+A **fix** changes a merged feature's code so that it meets an acceptance criterion that is already approved, without touching the specs. It also applies to a baseline feature (a bug in adopted code against a baseline AC). A feature has at most one fix or amendment in progress; amendments (spec deltas) are not available yet (see [design/M9.md](design/M9.md)).
+
+| Command | Who | Purpose |
+|---|---|---|
+| `sdd fix new <feature> <AC-###>... --title "<defect>"` | user or agent | Open fix `F#` (numbered per feature, never reused) and write `specs/<feature>/fixes/F#.md`, with the text of the anchored criteria filled in; MCP `fix_new` |
+| `sdd fix approve <feature> F#` | **user** | Approve the record, and with it the classification: the code changes to meet the anchors and the specs do not. Commits the records |
+| `sdd fix drop <feature> F# [--force]` | **user** | Close the fix without merging: its worktree is removed, its branch kept |
+
+The record has the sections Expected (filled in by `sdd`), Observed, Cause (optional) and Regression test. Its lint, shown by `sdd spec lint <feature>` and the approval, requires every anchor to be an active AC of the feature and Observed and Regression test to be filled in.
+
+Once approved, the fix runs like one more group, on its own worktree and branch (`.sdd/worktrees/<feature>-F#`, `sdd/<feature>-F#`, from the project's current `HEAD`): `sdd implement <feature>`, then the agent's `task_next` (task `F#.1`, whose brief carries the record and the anchored criteria), `task_done` and `group_verify`; `sdd review F#`, `sdd approve F#` and `sdd revise F# -m "…"` take the fix's ID like a group's. Besides build, lint and test, `group_verify` requires that:
+1. the fix changes nothing under `specs/` or `.sdd/` (if the spec must change, it is an amendment);
+2. it adds or changes a line with `covers:` referencing an anchor (the regression test);
+3. it changes at most `limits.fix_max_files` files (5) and `limits.fix_max_lines` lines (150), not counting files that contain a `covers:` reference.
+
+The commit is `fix(<feature>): F# <title>` with trailers `SDD-Feature`, `SDD-Fix`, `SDD-Covers` and `SDD-Run`. `sdd validate <feature>` then runs the integration command in the fix's worktree and every sync check, and writes `.sdd/features/<feature>/report-F#.md`; `sdd merge <feature>` merges `sdd/<feature>-F#` and removes its worktree. `sdd trace` lists the fix's commit under its anchors, and `sdd status` shows every fix with its phase (`drafting`, `approved`, `implementing`, `implemented`, `validated`, `merged` or `dropped`).
+
 Sync levels, each applied as soon as its artifacts exist:
 - **spec ↔ spec:** `functional_hash` matches, every FR, NFR and AC is mapped in the technical spec, every ID the technical spec references exists in the functional spec, and every `depends_on` feature exists.
 - **spec ↔ plan:** both source hashes match, every FR and AC is covered by a task, and every covered ID exists and is not retired.
@@ -319,7 +338,8 @@ sdd feature describe <feature> [--title "<title>"] [--description "<text>"]
 sdd spec new [--technical|--baseline]|lint|approve
 sdd plan new <feature> | plan approve <feature> [--from-worktree]
 sdd implement | resume | clean <feature>
-sdd review | approve | revise [<group>|<feature>]   ·   sdd merge [<feature>]
+sdd fix new <feature> <AC-###>... --title "<defect>" | fix approve|drop <feature> <F#>
+sdd review | approve | revise [<group>|<fix>|<feature>]   ·   sdd merge [<feature>]
                                   (review: --diff | --no-open | --context)
 sdd task next|done <feature> · sdd group verify <feature>        (used by the agent)
 sdd validate <feature>

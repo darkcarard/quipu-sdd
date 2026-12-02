@@ -194,7 +194,7 @@ func TestApprovalCommitsAndMerge(t *testing.T) {
 	}
 	contains(t, mustRun(t, dir, ExitError, "merge", sddtest.Feature), "already merged into main")
 	contains(t, mustRun(t, dir, ExitError, "revise", sddtest.Feature, "-m", "Change it"),
-		"user-signup cannot be revised: it is merged", "approve the erratum", "sdd spec new <feature>")
+		"user-signup cannot be revised: it is merged", "sdd fix new user-signup <AC-###>", "approve the erratum", "sdd spec new <feature>")
 	contains(t, mustRun(t, dir, ExitOK, "status", sddtest.Feature), "git branch -d sdd/user-signup")
 }
 

@@ -19,4 +19,4 @@ If your agent supports MCP, register the `sdd` server: it runs over stdio with t
 | Implementation: next step / finish a task / verify the group | `sdd task next <feature>` / `sdd task done <feature> --summary "…"` / `sdd group verify <feature>` |
 | Expert review of a group, when the user asks | `sdd review <group> --context`: follow the brief and write the report it names |
 
-The user runs the approvals and reviews: `sdd spec approve <feature> --functional|--technical`, `sdd plan approve <feature>`, `sdd implement <feature>`, `sdd review` (except `--context`), `sdd approve`, `sdd revise`, `sdd resume`, `sdd clean` and `sdd merge`.
+The user runs the approvals and reviews: `sdd spec approve <feature> --functional|--technical`, `sdd plan approve <feature>`, `sdd implement <feature>`, `sdd review` (except `--context`), `sdd approve`, `sdd revise`, `sdd resume`, `sdd clean`, `sdd merge`, `sdd fix approve`, `sdd fix drop` and `sdd amend drop`.

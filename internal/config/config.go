@@ -74,6 +74,11 @@ type Limits struct {
 	// returned to the agent and kept in the review (0: the default, 6000).
 	OutputTail  int `yaml:"output_tail"`
 	TokenBudget int `yaml:"token_budget"` // 0 = unlimited
+	// FixMaxFiles and FixMaxLines bound a fix's changes, test files excluded;
+	// AmendMaxGroups bounds an amendment's plan (docs/design/M9.md).
+	FixMaxFiles    int `yaml:"fix_max_files"`
+	FixMaxLines    int `yaml:"fix_max_lines"`
+	AmendMaxGroups int `yaml:"amend_max_groups"`
 }
 
 // MCPServer is an MCP server spawned over stdio. Only tools listed in AllowTools
@@ -124,6 +129,9 @@ func Default() Config {
 			MaxFilesPerTask: 5,
 			CommandTimeout:  10 * time.Minute,
 			OutputTail:      6000,
+			FixMaxFiles:     5,
+			FixMaxLines:     150,
+			AmendMaxGroups:  2,
 		},
 	}
 }
@@ -139,6 +147,9 @@ limits:
   max_fix_attempts: 3         # group verification failures before the group is marked failed
   command_timeout: 10m        # build, lint and test commands are killed after this long
   output_tail: 6000           # characters of a failing command's output returned to the agent
+  fix_max_files: 5            # a fix changes at most this many files, tests excluded
+  fix_max_lines: 150          # ...and this many lines, tests excluded
+  amend_max_groups: 2         # groups in an amendment's plan; above it, make a new feature
 
 review:
   editor: ""                  # sdd review opens diffs side by side here (code, codium, cursor...); "" detects one, "none" prints them
@@ -244,6 +255,14 @@ func (c Config) Validate() error {
 	}
 	if c.Limits.MaxFilesPerTask < 1 {
 		errs = append(errs, errors.New("limits.max_files_per_task: must be >= 1"))
+	}
+	for _, l := range []struct {
+		name string
+		v    int
+	}{{"fix_max_files", c.Limits.FixMaxFiles}, {"fix_max_lines", c.Limits.FixMaxLines}, {"amend_max_groups", c.Limits.AmendMaxGroups}} {
+		if l.v < 1 {
+			errs = append(errs, fmt.Errorf("limits.%s: must be >= 1", l.name))
+		}
 	}
 	for i, s := range c.MCPServers {
 		if s.Name == "" || s.Command == "" {

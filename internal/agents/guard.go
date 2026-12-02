@@ -13,7 +13,7 @@ const HookCommand = "sdd hook pre-tool-use"
 
 // humanOnly finds a human-only sdd command anywhere in a shell command line,
 // so wrappers (bash -c "…", env, xargs, $(…), a path to the binary) do not hide it.
-var humanOnly = regexp.MustCompile(`(?:^|[^A-Za-z0-9_.-])sdd(?:\.exe)?\s+((?:spec|plan)\s+approve|approve|revise|resume|clean|merge)\b`)
+var humanOnly = regexp.MustCompile(`(?:^|[^A-Za-z0-9_.-])sdd(?:\.exe)?\s+((?:spec|plan|fix)\s+approve|(?:fix|amend)\s+drop|approve|revise|resume|clean|merge)\b`)
 
 // Guard returns why a shell command must not run when an agent issues it, or
 // "" when it may. Text a heredoc feeds to a command that only stores it (a

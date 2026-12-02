@@ -30,6 +30,15 @@ const (
 	Baselined Phase = "baselined"
 )
 
+// Phases of a change (a fix or an amendment of a merged feature) besides
+// Implementing, Implemented and Validated, which it shares with features.
+const (
+	ChangeDrafting Phase = "drafting" // opened; its record or spec delta awaits approval
+	ChangeApproved Phase = "approved" // approved; implementation not started
+	ChangeMerged   Phase = "merged"
+	ChangeDropped  Phase = "dropped" // closed without merging
+)
+
 // phaseOrder lists phases in workflow order.
 var phaseOrder = []Phase{
 	FunctionalDrafting, FunctionalApproved, TechnicalDrafting, TechnicalApproved,

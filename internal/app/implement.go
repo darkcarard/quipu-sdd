@@ -46,13 +46,29 @@ func (a *App) session(ctx context.Context, name, group string, fn func(s *implem
 		if err != nil {
 			return err
 		}
-		return fn(&implement.Session{F: f, Who: who, Now: a.now(), Limits: a.Config.Limits, Group: group})
+		s := &implement.Session{F: f, Who: who, Now: a.now(), Limits: a.Config.Limits, Group: group}
+		attachChange(s)
+		return fn(s)
 	})
 }
 
-var groupID = regexp.MustCompile(`^[Gg][0-9]+$`)
+// attachChange points a session at the feature's open fix or amendment once
+// it is approved: from then on, the implementation commands work on it.
+func attachChange(s *implement.Session) {
+	c := s.F.State.OpenChange()
+	if c == nil || c.Phase == workflow.ChangeDrafting {
+		return
+	}
+	s.Change = c
+	if c.Kind == state.Fix {
+		fx, _, _ := s.F.LoadFix(c.ID)
+		s.ChangePlan = implement.FixPlan(c, fx)
+	}
+}
 
-// IsGroupID reports whether arg names a group (G2) rather than a feature.
+var groupID = regexp.MustCompile(`^[GgFf][0-9]+$`)
+
+// IsGroupID reports whether arg names a group (G2, or a fix's F1) rather than a feature.
 func IsGroupID(arg string) bool { return groupID.MatchString(arg) }
 
 // resolveGroup maps the argument of `sdd review|approve|revise` to a feature
@@ -66,13 +82,16 @@ func (a *App) resolveGroup(arg string) (name, group string, err error) {
 	}
 	group = strings.ToUpper(arg)
 	hits, err := a.featuresWhere(func(st state.FeatureState) bool {
-		if st.Phase != workflow.Implementing {
+		groups := st.Groups
+		if c := st.OpenChange(); c != nil && c.Phase == workflow.Implementing {
+			groups = c.Groups
+		} else if st.Phase != workflow.Implementing {
 			return false
 		}
 		if group == "" {
 			return true
 		}
-		for _, g := range st.Groups {
+		for _, g := range groups {
 			if g.Status != workflow.GroupApproved {
 				return g.ID == group
 			}
@@ -235,7 +254,12 @@ type Merged struct {
 func (a *App) Merge(ctx context.Context, arg string) (out Merged, err error) {
 	name := arg
 	if arg == "" {
-		hits, err := a.featuresWhere(func(st state.FeatureState) bool { return st.Phase == workflow.Validated && st.Merged == nil })
+		hits, err := a.featuresWhere(func(st state.FeatureState) bool {
+			if c := st.OpenChange(); c != nil {
+				return c.Phase == workflow.Validated
+			}
+			return st.Phase == workflow.Validated && st.Merged == nil
+		})
 		switch {
 		case err != nil:
 			return out, err
@@ -252,7 +276,11 @@ func (a *App) Merge(ctx context.Context, arg string) (out Merged, err error) {
 		if out.Merged, e = implement.Merge(ctx, s); e != nil {
 			return e
 		}
-		out.Records, out.Note = a.commitRecords(ctx, name, fmt.Sprintf("sdd(%s): records of the merge into %s", name, out.Into))
+		what := "the merge"
+		if s.Change != nil {
+			what = "the merge of " + s.Change.ID
+		}
+		out.Records, out.Note = a.commitRecords(ctx, name, fmt.Sprintf("sdd(%s): records of %s into %s", name, what, out.Into))
 		return nil
 	})
 	return
@@ -262,7 +290,14 @@ func (a *App) Merge(ctx context.Context, arg string) (out Merged, err error) {
 // feature and writes its report.
 func (a *App) Validate(ctx context.Context, arg string) (out Validation, err error) {
 	err = a.implementing(ctx, arg, func(s *implement.Session) (e error) {
-		out.Result, e = validate.Validate(ctx, s.F, s.Who, s.Now, verify.Options{Timeout: a.Config.Limits.CommandTimeout, Tail: a.Config.Limits.OutputTail})
+		opts := verify.Options{Timeout: a.Config.Limits.CommandTimeout, Tail: a.Config.Limits.OutputTail}
+		if c := s.Change; c != nil {
+			if out.Result, e = validate.ValidateChange(ctx, s.F, c, s.Who, s.Now, opts); e == nil {
+				out.Records, out.Note = a.commitRecords(ctx, s.F.Name, fmt.Sprintf("sdd(%s): records of the validation of %s", s.F.Name, c.ID))
+			}
+			return
+		}
+		out.Result, e = validate.Validate(ctx, s.F, s.Who, s.Now, opts)
 		if e == nil && out.Merged {
 			// Nothing else will commit the records of a merged feature.
 			out.Records, out.Note = a.commitRecords(ctx, s.F.Name, fmt.Sprintf("sdd(%s): records of a validation after the merge", s.F.Name))

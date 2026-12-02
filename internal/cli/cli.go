@@ -67,6 +67,7 @@ func (a *App) commands() []command {
 		{name: "feature", summary: "Show or change a feature's title and description", run: (*App).runFeature},
 		{name: "spec", summary: "Create, lint and approve specs", run: (*App).runSpec},
 		{name: "plan", summary: "Create and approve the implementation plan", run: (*App).runPlan},
+		{name: "fix", summary: "Fix a merged feature's code against an existing AC (new, approve, drop)", run: (*App).runFix},
 		{name: "implement", summary: "Start implementing a feature in its isolated worktree", run: (*App).runImplement},
 		{name: "task", summary: "Get the next task or finish the current one (used by the agent)", run: (*App).runTask},
 		{name: "group", summary: "Verify and commit the current group (used by the agent)", run: (*App).runGroup},
