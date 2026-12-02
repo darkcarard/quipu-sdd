@@ -32,6 +32,7 @@ func Run(ctx context.Context, a *app.App) error {
 func New(a *app.App) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: Name, Title: "Spec-Driven Development", Version: version.Version},
 		&mcp.ServerOptions{Instructions: app.WorkflowGuide()})
+	s.AddReceivingMiddleware(warnUpgrades(executable()))
 
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
 

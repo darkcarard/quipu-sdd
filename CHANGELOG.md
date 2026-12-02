@@ -4,6 +4,14 @@ All notable changes to Quipu (`sdd`). Versions follow [semantic versioning](http
 
 To update: `go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`, then `sdd init --agent <your agents>` in each project to add the new integration files (see the README).
 
+## Unreleased
+
+### Added
+- `sdd mcp` adds a note to its tool results once the `sdd` binary was upgraded after the server started (the agent keeps the old version until the MCP server is reconnected): v0.5.0 users saw v0.4.0 lint results this way.
+
+### Changed
+- `guide change` says when an amendment edits an ID in place (an FR narrowed while its ACs stay valid; an AC whose tests still prove the new text) and when it retires it for a new ID (an AC whose expected outcome changes).
+
 ## v0.5.0 (2026-12-02)
 
 ### Added
