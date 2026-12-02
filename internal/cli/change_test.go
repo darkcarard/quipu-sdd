@@ -5,6 +5,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -131,7 +132,7 @@ func TestAmendmentLane(t *testing.T) {
 		"- **AC-003:** Given a new account, when it is created, then a confirmation email is sent.",
 		"- ~~AC-003~~ (removed)\n- **AC-004:** Given a new account, when it is created, then a confirmation email is sent within one minute.", 1))
 	contains(t, mustRun(t, dir, ExitOK, "spec", "approve", f, "--functional"),
-		"amendment A1 adds AC-004 and retires AC-003: the behavior of user-signup changes", "`sdd amend drop user-signup A1`")
+		"amendment A1 adds AC-004 and retires AC-003: what user-signup requires changes", "none if the code already does it", "`sdd amend drop user-signup A1`")
 	contains(t, git("log", "-1", "--format=%s", "main"), "sdd(user-signup): approve the functional spec (amendment A1)")
 	writeSpec(t, dir, "technical.md", strings.Replace(spec("technical.md"), "| AC-003 | integration | internal/mail |", "| AC-004 | integration | internal/mail |", 1))
 	contains(t, mustRun(t, dir, ExitOK, "spec", "approve", f, "--technical"), "part of amendment A1")
@@ -207,13 +208,25 @@ func TestRewordingAfterMerge(t *testing.T) {
 		"create an account from an email and a password.", "create an account from a company email and a password.", 1))
 	contains(t, mustRun(t, dir, ExitError, "spec", "approve", f, "--functional"), "rewords FR-001")
 	contains(t, mustRun(t, dir, ExitOK, "amend", f, "--title", "Company emails only"), "opened amendment A1", "a spec-only amendment")
-	contains(t, mustRun(t, dir, ExitOK, "spec", "approve", f, "--functional"), "amendment A1 changes FR-001: the behavior of user-signup changes")
+	// An amendment opened by sdd v0.4 has no base texts: the delta falls back to the approved spec.
+	statePath := filepath.Join(dir, ".sdd", "features", f, "state.json")
+	st, _ := os.ReadFile(statePath)
+	var raw map[string]any
+	if err := json.Unmarshal(st, &raw); err != nil {
+		t.Fatal(err)
+	}
+	delete(raw["changes"].([]any)[0].(map[string]any), "base_texts")
+	st, _ = json.Marshal(raw)
+	os.WriteFile(statePath, st, 0o644)
+	contains(t, mustRun(t, dir, ExitOK, "spec", "approve", f, "--functional"),
+		"amendment A1 rewords FR-001: it adds and retires no IDs, but the new wording changes what user-signup requires",
+		"give A1 no plan groups: approving the plan closes it as spec-only", "If the meaning should stay the same, it is an erratum")
 	mustRun(t, dir, ExitOK, "spec", "approve", f, "--technical")
 	plan := strings.Replace(spec("plan.md"), "- motivation: <!-- why the behavior changes, and why it is not a fix or a new feature -->",
 		"- motivation: the code already rejects other domains; the spec did not say so.", 1)
 	writeSpec(t, dir, "plan.md", plan)
 	contains(t, mustRun(t, dir, ExitOK, "plan", "approve", f),
-		"warning: amendment A1 has no groups", "amendment A1 is approved and closed as spec-only (amendment A1 changes FR-001)", "nothing to implement")
+		"warning: amendment A1 has no groups", "amendment A1 is approved and closed as spec-only (amendment A1 rewords FR-001)", "nothing to implement")
 	contains(t, git("log", "-1", "--format=%s", "main"), "approve the plan (amendment A1)")
 
 	out := mustRun(t, dir, ExitOK, "status", f)

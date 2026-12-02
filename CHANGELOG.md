@@ -9,6 +9,10 @@ To update: `go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`, then `sd
 ### Added
 - `sdd mcp` adds a note to its tool results once the `sdd` binary was upgraded after the server started (the agent keeps the old version until the MCP server is reconnected): v0.5.0 users saw v0.4.0 lint results this way.
 
+### Fixed
+- The amendment delta shown by `sdd spec approve --functional` no longer contradicts itself (*changes no IDs: the behavior … changes*): it says which IDs the amendment rewords, adds and retires, that rewording alone still changes what the feature requires, that such an amendment can be spec-only (no plan groups), and that a change of wording with the same meaning is an erratum.
+- An amendment opened by an older `sdd` (without the base texts) now names the reworded IDs: they are compared with the approved functional spec, and kept when the amendment approves its own.
+
 ### Changed
 - `guide change` says when an amendment edits an ID in place (an FR narrowed while its ACs stay valid; an AC whose tests still prove the new text) and when it retires it for a new ID (an AC whose expected outcome changes).
 

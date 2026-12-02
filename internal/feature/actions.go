@@ -245,6 +245,9 @@ func (f *Feature) Approve(a workflow.Artifact, who Identity, now time.Time) (dia
 		return nil, ErrAlreadyApproved
 	}
 	amend := f.Amending()
+	if amend != nil && a == workflow.Functional && amend.BaseTexts == nil {
+		amend.BaseTexts = f.baseTexts(amend) // keep the delta after this approval
+	}
 	erratum := f.Merged() && amend == nil
 	f.Reworded = nil
 	if erratum {

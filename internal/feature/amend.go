@@ -126,7 +126,7 @@ func (f *Feature) AmendmentDelta() (added, retired, changed []string) {
 			retiredNow[id] = true
 		}
 	}
-	for _, id := range changedIDs(c.BaseTexts, f.Functional) {
+	for _, id := range changedIDs(f.baseTexts(c), f.Functional) {
 		if !retiredNow[id] {
 			changed = append(changed, id)
 		}
@@ -140,7 +140,32 @@ func (f *Feature) DeltaText() string {
 	if c == nil {
 		return ""
 	}
-	return f.DeltaSummary() + fmt.Sprintf(": the behavior of %s changes. If it should not, drop it with `sdd amend drop %s %s` and revert the edits", f.Name, f.Name, c.ID)
+	added, retired, changed := f.AmendmentDelta()
+	var sb strings.Builder
+	sb.WriteString(f.DeltaSummary())
+	switch {
+	case len(added)+len(retired)+len(changed) == 0:
+		sb.WriteString(": no requirement or criterion changes, so this edit is not an amendment")
+	case len(added)+len(retired) == 0:
+		fmt.Fprintf(&sb, ": it adds and retires no IDs, but the new wording changes what %s requires. If its code already does that, give %s no plan groups: approving the plan closes it as spec-only", f.Name, c.ID)
+	default:
+		fmt.Fprintf(&sb, ": what %s requires changes. Its plan groups go under \"## Amendment %s\" (none if the code already does it: approving the plan then closes it as spec-only)", f.Name, c.ID)
+	}
+	fmt.Fprintf(&sb, ". If the meaning should stay the same, it is an erratum, not an amendment: drop %s with `sdd amend drop %s %s` and remove its section from plan.md", c.ID, f.Name, c.ID)
+	return sb.String()
+}
+
+// baseTexts returns the text hashes the amendment started from. Amendments
+// opened before they were recorded fall back to the approved functional spec
+// while the amendment has not approved its own version yet.
+func (f *Feature) baseTexts(c *state.Change) map[string]string {
+	if c.BaseTexts != nil {
+		return c.BaseTexts
+	}
+	if f.Statuses[workflow.Functional] != workflow.StatusApproved {
+		return f.approvedTexts()
+	}
+	return nil
 }
 
 // DeltaSummary is "amendment A1 changes FR-001 and adds AC-004", or "".
@@ -152,7 +177,7 @@ func (f *Feature) DeltaSummary() string {
 	added, retired, changed := f.AmendmentDelta()
 	var parts []string
 	if len(changed) > 0 {
-		parts = append(parts, "changes "+strings.Join(changed, ", "))
+		parts = append(parts, "rewords "+strings.Join(changed, ", "))
 	}
 	if len(added) > 0 {
 		parts = append(parts, "adds "+strings.Join(added, ", "))
@@ -161,7 +186,7 @@ func (f *Feature) DeltaSummary() string {
 		parts = append(parts, "retires "+strings.Join(retired, ", "))
 	}
 	if len(parts) == 0 {
-		parts = append(parts, "changes no IDs")
+		parts = append(parts, "rewords, adds and retires no IDs")
 	}
 	return fmt.Sprintf("amendment %s %s", c.ID, strings.Join(parts, " and "))
 }
