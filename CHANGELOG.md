@@ -13,6 +13,8 @@ To update: `go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`, then `sd
 - The amendment delta shown by `sdd spec approve --functional` no longer contradicts itself (*changes no IDs: the behavior … changes*): it says which IDs the amendment rewords, adds and retires, that rewording alone still changes what the feature requires, that such an amendment can be spec-only (no plan groups), and that a change of wording with the same meaning is an erratum.
 - An amendment opened by an older `sdd` (without the base texts) now names the reworded IDs: they are compared with the approved functional spec, and kept when the amendment approves its own.
 
+- The plan's "keep features to roughly 3–8 groups" warning counts only the original plan's groups, not those added by amendments (each amendment has its own limit, `limits.amend_max_groups`).
+
 ### Changed
 - `guide change` says when an amendment edits an ID in place (an FR narrowed while its ACs stay valid; an AC whose tests still prove the new text) and when it retires it for a new ID (an AC whose expected outcome changes).
 

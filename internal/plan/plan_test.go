@@ -168,7 +168,7 @@ id: demo
 		t.Fatalf("groups = %+v", p.Groups)
 	}
 	out := fmt.Sprint(Validate(p, Options{Feature: "demo"}))
-	if strings.Contains(out, "returns to layer") {
+	if strings.Contains(out, "returns to layer") || !strings.Contains(out, "the plan has 1 groups") {
 		t.Errorf("an amendment orders its own groups by layer:\n%s", out)
 	}
 	if !strings.Contains(out, "amendment A3 is out of sequence: expected A2") || !strings.Contains(out, "A3 has no motivation") {

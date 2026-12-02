@@ -33,7 +33,15 @@ func Validate(p *Plan, opts Options) diag.List {
 		ds.Errorf(0, "the plan has no groups (\"## G1: <title>\")")
 		return append(ds, spec.Placeholders(p.lines)...)
 	}
-	if n := len(p.Groups); n < MinGroups || n > MaxGroups {
+	// Amendments add groups after the merge; each is bounded by
+	// limits.amend_max_groups instead, so only the original plan is counted.
+	n := 0
+	for _, g := range p.Groups {
+		if g.Amendment == "" {
+			n++
+		}
+	}
+	if n < MinGroups || n > MaxGroups {
 		ds.Warnf(0, "the plan has %d groups; keep features to roughly %d–%d groups and split larger work", n, MinGroups, MaxGroups)
 	}
 

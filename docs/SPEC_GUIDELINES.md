@@ -26,7 +26,7 @@ These are the rules every spec and plan must follow. Items marked **[lint]** are
 - The free text is kept as the feature **title**, together with an optional `--description`, in `.sdd/features/<feature>/state.json`. They sit outside the approved specs, so changing them never requires a re-approval: use `sdd feature describe <feature> --title "…" --description "…"` (journaled as `feature.describe`). Every command accepts the feature name, the original text or the title.
 - Cross-feature dependencies are declared in the frontmatter (`depends_on: [other-feature]`), not by copying content. Depending on a baseline or feature that is not approved yet is a warning. **[warn: sync]**
 - A **baseline** feature documents code that already exists (brownfield adoption). Its functional spec carries `origin: existing` in the frontmatter; its specs follow every rule below, but it has no plan (see [WORKFLOW.md](WORKFLOW.md#adopting-an-existing-project-brownfield)).
-- Keep a feature small enough that its plan has roughly 3 to 8 groups. Split larger work into several features. **[warn]**
+- Keep a feature small enough that its plan has roughly 3 to 8 groups. Split larger work into several features. **[warn]** Groups added later by amendments do not count: each amendment is limited by `limits.amend_max_groups` instead.
 
 ## ID Conventions
 
