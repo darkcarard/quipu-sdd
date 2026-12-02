@@ -4,7 +4,7 @@ All notable changes to Quipu (`sdd`). Versions follow [semantic versioning](http
 
 To update: `go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`, then `sdd init --agent <your agents>` in each project to add the new integration files (see the README).
 
-## Unreleased
+## v0.4.0 (2026-12-02)
 
 ### Added
 - **Fixes after the merge** (M9, first lane; see `docs/design/M9.md`). `sdd fix new <feature> <AC-###>... --title "<defect>"` (MCP `fix_new`) opens fix `F#` of a merged or baseline feature, anchored to the approved criteria the code does not meet, and writes `specs/<feature>/fixes/F#.md`. `sdd fix approve <feature> F#` (human-only) approves it; then it runs like one more group on its own worktree and branch (`sdd/<feature>-F#`), with `sdd review F#`, `sdd approve F#`, `sdd revise F#`, `sdd validate` and `sdd merge`. `group_verify` also requires that a fix leaves `specs/` and `.sdd/` alone, adds a test with `covers:` for an anchor, and stays within `limits.fix_max_files` (5) and `limits.fix_max_lines` (150), tests excluded. The commit carries `SDD-Fix`; `sdd trace` lists it under the anchors and `sdd status` shows every fix. `sdd fix drop` (human-only) closes one without merging.
