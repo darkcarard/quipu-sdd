@@ -86,7 +86,7 @@ func TestImplementWorkflowCLI(t *testing.T) {
 		"covers AC-001 (FR-001)", "Review as a senior go engineer", "Project guardrails: CLAUDE.md", ".sdd/features/user-signup/reviews/G1.md", "`sdd approve G1`")
 	mustRun(t, dir, ExitUsage, "review", "G1", "--context", "--diff")
 	contains(t, mustRun(t, dir, ExitError, "approve", "G2"), "no feature being implemented has G2 as its current group")
-	contains(t, mustRun(t, dir, ExitError, "revise", "G1"), "feedback is required")
+	contains(t, mustRun(t, dir, ExitUsage, "revise", "G1"), "feedback is required", `usage: sdd revise [<group> | <feature>] -m "<feedback>"`)
 	contains(t, mustRun(t, dir, ExitOK, "revise", "G1", "-m", "Add a doc comment"), "G1 is back in progress", "`/sdd-implement user-signup` in your agent (`$sdd-implement` in Codex)")
 	contains(t, mustRun(t, dir, ExitOK, "task", "next", sddtest.Feature), "The user asked for changes:", "Add a doc comment")
 	mustRun(t, dir, ExitOK, "group", "verify", sddtest.Feature)
@@ -158,7 +158,16 @@ func validatedProject(t *testing.T) (string, string, func(args ...string) string
 		mustRun(t, dir, ExitOK, "task", "done", sddtest.Feature)
 		contains(t, mustRun(t, dir, ExitOK, "group", "verify", sddtest.Feature), "sdd review "+id)
 		contains(t, mustRun(t, wt, ExitOK, "review", id), "Group "+id, "`sdd approve "+id+"`")
-		contains(t, mustRun(t, wt, ExitOK, "approve", id), "approved "+id)
+		if id != "G2" {
+			contains(t, mustRun(t, wt, ExitOK, "approve", id), "approved "+id)
+			continue
+		}
+		// A review report in the worktree is committed on its own by the approval;
+		// validation and the merge accept that commit.
+		report := filepath.Join(wt, ".sdd", "features", sddtest.Feature, "reviews", id+".md")
+		os.MkdirAll(filepath.Dir(report), 0o755)
+		os.WriteFile(report, []byte("# Review\n"), 0o644)
+		contains(t, mustRun(t, wt, ExitOK, "approve", id), "approved "+id, "committed its review report")
 	}
 	contains(t, mustRun(t, dir, ExitError, "merge", sddtest.Feature), "only a validated feature can be merged")
 	contains(t, mustRun(t, dir, ExitOK, "validate", sddtest.Feature), "validation PASSED", "`sdd merge user-signup`")
@@ -176,11 +185,16 @@ func TestApprovalCommitsAndMerge(t *testing.T) {
 		t.Errorf("the worktree must be removed: %v", err)
 	}
 	contains(t, git("log", "--format=%s", "main"), "sdd(user-signup): records of the merge into main",
-		"feat(user-signup): G3 Confirmation mail")
+		"feat(user-signup): G3 Confirmation mail", "sdd(user-signup): review G2")
+	if _, err := os.Stat(filepath.Join(dir, ".sdd", "features", sddtest.Feature, "reviews", "G2.md")); err != nil {
+		t.Errorf("the review report is merged with the code: %v", err)
+	}
 	if st := git("status", "--porcelain", "--", "specs", ".sdd"); st != "" {
 		t.Errorf("records left uncommitted:\n%s", st)
 	}
 	contains(t, mustRun(t, dir, ExitError, "merge", sddtest.Feature), "already merged into main")
+	contains(t, mustRun(t, dir, ExitError, "revise", sddtest.Feature, "-m", "Change it"),
+		"user-signup cannot be revised: it is merged", "approve the erratum", "sdd spec new <feature>")
 	contains(t, mustRun(t, dir, ExitOK, "status", sddtest.Feature), "git branch -d sdd/user-signup")
 }
 

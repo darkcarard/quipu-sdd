@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -53,6 +54,17 @@ func (s *Session) phaseError() error {
 
 func (s *Session) worktreeDir() string { return s.F.Layout.WorktreeDir(s.F.Name) }
 
+// reviewsDir is where review reports live, relative to the worktree root. They
+// stay out of the group's diff and commit; ApproveGroup commits the last one.
+func (s *Session) reviewsDir() string {
+	return path.Join(".sdd", "features", s.F.Name, path.Dir(GroupReviewFile))
+}
+
+// reviewFile is the review report of group id, relative to the worktree root.
+func (s *Session) reviewFile(id string) string {
+	return path.Join(".sdd", "features", s.F.Name, fmt.Sprintf(GroupReviewFile, id))
+}
+
 // worktree returns the feature worktree, recreating it from its branch if the
 // directory is gone.
 func (s *Session) worktree(ctx context.Context) (*workspace.Worktree, error) {
@@ -60,6 +72,7 @@ func (s *Session) worktree(ctx context.Context) (*workspace.Worktree, error) {
 	if err != nil {
 		return nil, err
 	}
+	wt.Exclude = []string{s.reviewsDir()}
 	if created && s.F.State.Worktree != "" {
 		_ = s.record(journal.Event{Action: "worktree.repair", Status: journal.Info, Detail: "recreated " + s.F.State.Worktree + " from " + wt.Branch})
 	}

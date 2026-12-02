@@ -22,6 +22,7 @@ type Trailers struct {
 	Group   string
 	Tasks   []string
 	Covers  []string
+	Review  string // the group whose review report the commit holds
 	RunID   string
 }
 
@@ -37,6 +38,7 @@ func (t Trailers) String() string {
 	line("SDD-Group", t.Group)
 	line("SDD-Tasks", strings.Join(t.Tasks, ", "))
 	line("SDD-Covers", strings.Join(t.Covers, ", "))
+	line("SDD-Review", t.Review)
 	line("SDD-Run", t.RunID)
 	return sb.String()
 }
@@ -73,7 +75,33 @@ func (g Git) Run(ctx context.Context, args ...string) (string, error) {
 type Worktree struct {
 	Dir    string
 	Branch string
-	git    Git
+	// Exclude lists paths (relative to Dir, slash-separated; a directory covers
+	// its contents) that the worktree's changes, checkpoints, squashes, diffs
+	// and resets leave alone, such as review reports written beside the code.
+	Exclude []string
+	git     Git
+}
+
+// pathspec limits a git command to the worktree minus Exclude.
+func (w *Worktree) pathspec() []string {
+	if len(w.Exclude) == 0 {
+		return nil
+	}
+	out := []string{"--", "."}
+	for _, p := range w.Exclude {
+		out = append(out, ":(top,exclude)"+p)
+	}
+	return out
+}
+
+func (w *Worktree) excluded(path string) bool {
+	for _, p := range w.Exclude {
+		p = strings.TrimSuffix(p, "/")
+		if path == p || strings.HasPrefix(path, p+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // ErrNoCommits is returned when the repository has no commit to branch from.
@@ -156,7 +184,9 @@ func (w *Worktree) Changed(ctx context.Context) ([]string, error) {
 		if status[0] == 'R' || status[0] == 'C' { // rename/copy: the source path follows
 			i++
 		}
-		files = append(files, path)
+		if !w.excluded(path) {
+			files = append(files, path)
+		}
 	}
 	sort.Strings(files)
 	return files, nil
@@ -172,7 +202,7 @@ func (w *Worktree) Checkpoint(ctx context.Context, message string) (string, erro
 	if len(changed) == 0 {
 		return w.Head(ctx)
 	}
-	if _, err := w.git.Run(ctx, "add", "--all"); err != nil {
+	if _, err := w.git.Run(ctx, append([]string{"add", "--all"}, w.pathspec()...)...); err != nil {
 		return "", err
 	}
 	if _, err := w.git.Run(ctx, "commit", "--quiet", "--no-verify", "-m", message); err != nil {
@@ -184,7 +214,7 @@ func (w *Worktree) Checkpoint(ctx context.Context, message string) (string, erro
 // Squash stages every change, then replaces all commits after base with one
 // commit carrying message, and returns its SHA.
 func (w *Worktree) Squash(ctx context.Context, base, message string) (string, error) {
-	if _, err := w.git.Run(ctx, "add", "--all"); err != nil {
+	if _, err := w.git.Run(ctx, append([]string{"add", "--all"}, w.pathspec()...)...); err != nil {
 		return "", err
 	}
 	if _, err := w.git.Run(ctx, "reset", "--soft", base); err != nil {
@@ -223,13 +253,13 @@ func (w *Worktree) diff(ctx context.Context, base, head string, flags ...string)
 	args = append(args, base)
 	if head == "" {
 		// Make new files visible to the diff without staging their content.
-		if _, err := w.git.Run(ctx, "add", "--all", "--intent-to-add"); err != nil {
+		if _, err := w.git.Run(ctx, append([]string{"add", "--all", "--intent-to-add"}, w.pathspec()...)...); err != nil {
 			return "", err
 		}
 	} else {
 		args = append(args, head)
 	}
-	return w.git.Run(ctx, args...)
+	return w.git.Run(ctx, append(args, w.pathspec()...)...)
 }
 
 // Change is one file changed between two revisions.
@@ -269,12 +299,17 @@ func (w *Worktree) FileAt(ctx context.Context, rev, path string) ([]byte, error)
 	return out, nil
 }
 
-// Reset discards every uncommitted change and moves the branch to sha.
+// Reset discards every uncommitted change (except under Exclude) and moves
+// the branch to sha.
 func (w *Worktree) Reset(ctx context.Context, sha string) error {
 	if _, err := w.git.Run(ctx, "reset", "--hard", sha); err != nil {
 		return err
 	}
-	_, err := w.git.Run(ctx, "clean", "-fd")
+	args := []string{"clean", "-fd"}
+	for _, p := range w.Exclude {
+		args = append(args, "--exclude=/"+strings.TrimSuffix(p, "/")+"/")
+	}
+	_, err := w.git.Run(ctx, args...)
 	return err
 }
 

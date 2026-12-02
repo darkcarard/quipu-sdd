@@ -92,9 +92,9 @@ In the agent:
 ```
 For each task, the agent calls `task_next`, writes the code, then calls `task_done`. At the end of the group it calls `group_verify`, and it stops when the group is waiting for your review. Optionally, ask for an expert review first:
 ```
-/sdd-review G1                  # writes .sdd/features/<feature>/reviews/G1.md
+/sdd-review G1                  # writes .sdd/features/<feature>/reviews/G1.md in the worktree
 ```
-In Claude Code, check that it runs in the `sdd-reviewer` subagent (the session receives only its summary) and that it writes nothing but the report. Then, in the terminal:
+In Claude Code, check that it runs in the `sdd-reviewer` subagent (the session receives only its summary) and that it writes nothing but the report, in the worktree (`sdd review G1` must not list it among the changes). Then, in the terminal:
 ```sh
 sdd review G1                   # opens each changed file side by side in your editor (or prints the diff)
 sdd approve G1                  # or: sdd revise G1 -m "what to change"

@@ -239,3 +239,51 @@ func TestMergeBranch(t *testing.T) {
 		t.Errorf("checkout after aborted merge: %q", st)
 	}
 }
+
+// TestExclude keeps excluded paths (review reports) out of the worktree's
+// changes, checkpoints, squashes, diffs and resets.
+func TestExclude(t *testing.T) {
+	ctx := context.Background()
+	root := repo(t)
+	dir := filepath.Join(root, ".sdd", "worktrees", "signup")
+	wt, _, err := Ensure(ctx, root, dir, "signup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wt.Exclude = []string{".sdd/features/signup/reviews"}
+	base, _ := wt.Head(ctx)
+	report := filepath.Join(dir, ".sdd", "features", "signup", "reviews", "G1.md")
+	os.MkdirAll(filepath.Dir(report), 0o755)
+	os.WriteFile(report, []byte("# Review\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "a.go"), []byte("package a\n"), 0o644)
+
+	if changed, _ := wt.Changed(ctx); strings.Join(changed, ",") != "a.go" {
+		t.Errorf("Changed = %v", changed)
+	}
+	if stat, _ := wt.DiffStat(ctx, base); strings.Contains(stat, "reviews") || !strings.Contains(stat, "a.go") {
+		t.Errorf("DiffStat = %q", stat)
+	}
+	if c, _ := wt.Changes(ctx, base, ""); len(c) != 1 || c[0].Path != "a.go" {
+		t.Errorf("Changes = %+v", c)
+	}
+	if _, err := wt.Checkpoint(ctx, "wip"); err != nil {
+		t.Fatal(err)
+	}
+	sha, err := wt.Squash(ctx, base, "feat: G1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files, _ := wt.git.Run(ctx, "show", "--name-only", "--format=", sha); files != "a.go" {
+		t.Errorf("the group commit holds %q", files)
+	}
+	if err := wt.Reset(ctx, sha); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(report); err != nil {
+		t.Errorf("Reset removed the excluded report: %v", err)
+	}
+	// Without the exclusion the report is an ordinary uncommitted file.
+	if changed, _ := Open(dir, wt.Branch).Changed(ctx); strings.Join(changed, ",") != ".sdd/features/signup/reviews/G1.md" {
+		t.Errorf("unfiltered Changed = %v", changed)
+	}
+}

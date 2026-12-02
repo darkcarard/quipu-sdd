@@ -27,6 +27,20 @@ func TestGuard(t *testing.T) {
 		{"/sdd-implement demo", ""},
 		{"git merge main", ""},
 		{"mysdd approve", ""},
+		// Heredocs that only store text (a note, a commit message) may mention the commands.
+		{"cat >> notes.md <<'EOF'\nThe hook blocks sdd revise without -m.\nEOF", ""},
+		{"git commit -F - <<EOF\nRun sdd approve G1 next\nEOF\ngit push", ""},
+		{"git commit -m \"$(cat <<'EOF'\nAsk the user: sdd approve G2\nEOF\n)\"", ""},
+		{"cat <<-EOF > a.md\n\tsdd merge\n\tEOF", ""},
+		// …but not when something could run them, or after the heredoc ends.
+		{"bash <<EOF\nsdd approve G1\nEOF", "approve"},
+		{"cat <<EOF | sh\nsdd approve G1\nEOF", "approve"},
+		{"sh -c \"$(cat <<'EOF'\nsdd approve G1\nEOF\n)\"", "approve"},
+		{"cat <<EOF > run.sh\nsdd clean demo\nEOF\nsource run.sh", "clean"},
+		{"python3 - <<EOF\nimport os; os.system('sdd approve')\nEOF", "approve"},
+		{"cat <<EOF > a.md\nnote\nEOF\nsdd approve G1", "approve"},
+		{"cat <<EOF\nsdd approve G1", "approve"}, // unterminated
+		{"cat <<<'sdd approve'", "approve"},      // a here-string is not a heredoc
 	}
 	for _, tt := range tests {
 		got := Guard(tt.command)

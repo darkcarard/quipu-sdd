@@ -4,6 +4,17 @@ All notable changes to Quipu (`sdd`). Versions follow [semantic versioning](http
 
 To update: `go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`, then `sdd init --agent <your agents>` in each project to add the new integration files (see the README).
 
+## v0.3.4 (2026-12-02)
+
+### Fixed
+- **Group review reports.** The review brief gave a relative report path, so a reviewer could write it in the project checkout or in the worktree, and a report in the worktree went into the next group commit (and into the diff of the next review). The brief now gives the absolute path inside the worktree; the report stays out of the group's diff, checkpoints and commit, and survives `sdd resume --discard`; a new review replaces it, so only the last one is kept; and `sdd approve` commits it on the feature branch in a commit of its own (`sdd(<feature>): review G2`, trailers `SDD-Feature` and `SDD-Review`), so it is merged with the code it reviews.
+- `sdd revise` on a feature whose groups are all approved (implemented, validated or merged) explains why it cannot be revised and what to do instead: approve an erratum for a wording fix in a merged feature's specs or plan, or start a new feature for new or changed behavior.
+- `sdd revise` without `-m` prints its usage.
+- The guard hook no longer denies a command that only mentions a human-only command inside a heredoc that stores text (`cat >> notes.md <<'EOF'`, a commit message through `git commit -F -` or `$(cat <<'EOF' …)`). A heredoc fed to a shell or interpreter, or piped on, is still checked.
+
+### Upgrading a project
+- Nothing to reinstall. A report written before this version in the project checkout (`.sdd/features/<feature>/reviews/G*.md` left uncommitted) can be committed by hand; one already inside a group commit stays there.
+
 ## v0.3.3 (2026-11-26)
 
 ### Fixed

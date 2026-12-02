@@ -356,6 +356,11 @@ func TestImplementationCycle(t *testing.T) {
 	if _, err := TaskNext(ctx, p.session(agent)); !errors.Is(err, ErrNotImplementing) {
 		t.Errorf("task_next after the last group: %v", err)
 	}
+	if _, err := ReviseGroup(ctx, p.session(user), "Change it"); !errors.Is(err, ErrNotImplementing) ||
+		!strings.Contains(err.Error(), "user-signup cannot be revised: every group is approved") ||
+		!strings.Contains(err.Error(), "start a new feature") {
+		t.Errorf("revise after the last group: %v", err)
+	}
 
 	// History: three group commits on the private branch, main untouched, every action closed.
 	log, _ = workspace.Open(p.wt(), "sdd/user-signup").Log(ctx, "main")
@@ -412,5 +417,78 @@ func TestStaleSpecsStopImplementation(t *testing.T) {
 	os.WriteFile(path, []byte(strings.Replace(string(b), "p95 < 300 ms", "p95 < 250 ms", 1)), 0o644)
 	if _, err := TaskNext(ctx, p.session(agent)); !errors.Is(err, ErrNotImplementing) || !strings.Contains(err.Error(), "functional-drafting") {
 		t.Errorf("an edited spec must stop the implementation: %v", err)
+	}
+}
+
+// TestReviewReport: the reviewer writes its report in the worktree at the
+// absolute path the brief gives; it stays out of the group's diff and commit
+// (across a revision, which overwrites it), and the approval commits the last
+// one on its own.
+func TestReviewReport(t *testing.T) {
+	ctx := context.Background()
+	p := setup(t)
+	if _, err := Start(ctx, p.session(user)); err != nil {
+		t.Fatal(err)
+	}
+	p.next()
+	p.finishTask("internal/signup/user.go", "internal/signup/user_test.go")
+	if v, err := GroupVerify(ctx, p.session(agent)); err != nil || !v.Passed {
+		t.Fatalf("verify: %+v %v", v, err)
+	}
+	brief, err := ReviewBrief(ctx, p.session(agent))
+	report := filepath.Join(p.wt(), ".sdd", "features", sddtest.Feature, "reviews", "G1.md")
+	if err != nil || !strings.Contains(brief, "Write "+report+" (this exact path") {
+		t.Fatalf("brief must give the report's absolute path in the worktree: %v\n%s", err, brief)
+	}
+	rel := ".sdd/features/" + sddtest.Feature + "/reviews/G1.md"
+	p.write(rel, "# Review 0\n")
+
+	r, err := ReviewGroup(ctx, p.session(user), true)
+	if err != nil || strings.Contains(r.DiffStat, "reviews") || strings.Contains(r.Diff, "Review 0") {
+		t.Fatalf("the report is not part of the group's changes: %v\n%s", err, r.DiffStat)
+	}
+	if _, err := ReviseGroup(ctx, p.session(user), "Fix it"); err != nil {
+		t.Fatal(err)
+	}
+	if n := p.next(); n.Kind != NextRevision || strings.Contains(n.DiffStat, "reviews") {
+		t.Fatalf("revision = %+v", n)
+	}
+	v, err := GroupVerify(ctx, p.session(agent))
+	if err != nil || !v.Passed {
+		t.Fatalf("verify after revise: %+v %v", v, err)
+	}
+	git := workspace.Git{Dir: p.wt()}
+	if files, _ := git.Run(ctx, "show", "--name-only", "--format=", v.Commit); strings.Contains(files, "reviews") {
+		t.Errorf("the group commit holds the report:\n%s", files)
+	}
+	p.write(rel, "# Review 1\n")
+
+	a, err := ApproveGroup(ctx, p.session(user))
+	if err != nil || a.Review == "" || a.Note != "" {
+		t.Fatalf("approve: %+v %v", a, err)
+	}
+	log, _ := workspace.Open(p.wt(), "").Log(ctx, v.Commit)
+	if len(log) != 1 || log[0].SHA != a.Review || log[0].Subject != "sdd(user-signup): review G1" ||
+		log[0].Trailers["SDD-Review"] != "G1" || log[0].Trailers["SDD-Group"] != "" {
+		t.Fatalf("review commit = %+v", log)
+	}
+	if files, _ := git.Run(ctx, "show", "--name-only", "--format=", a.Review); files != rel {
+		t.Errorf("the review commit holds %q", files)
+	}
+	if content, _ := git.Run(ctx, "show", a.Review+":"+rel); content != "# Review 1" {
+		t.Errorf("only the last report is kept: %q", content)
+	}
+	if f := p.load(); f.State.CheckpointSHA != a.Review {
+		t.Errorf("checkpoint = %s, want the review commit", f.State.CheckpointSHA)
+	}
+	if n := p.next(); n.Group.ID != "G2" || p.group("G2").BaseSHA != a.Review {
+		t.Errorf("G2 starts on top of the review commit: %+v", p.group("G2"))
+	}
+
+	// A group approved without a report makes no review commit.
+	p.finishTask("internal/signup/service.go", "internal/signup/service_test.go")
+	GroupVerify(ctx, p.session(agent))
+	if a, err := ApproveGroup(ctx, p.session(user)); err != nil || a.Review != "" || a.Note != "" {
+		t.Errorf("approve without a report: %+v %v", a, err)
 	}
 }

@@ -11,7 +11,8 @@ import (
 )
 
 // GroupReviewFile is where the reviewer writes its report on a group, relative
-// to the feature's state directory (%s is the group ID).
+// to the feature's state directory in the worktree (%s is the group ID). Only
+// the last report of a group is kept: ApproveGroup commits it.
 const GroupReviewFile = "reviews/%s.md"
 
 // guardrailFiles are the project instruction files a reviewer reads, when present.
@@ -96,7 +97,7 @@ func ReviewBrief(ctx context.Context, s *Session) (string, error) {
 		fmt.Fprintf(&sb, "- sdd already ran the verification commands: %s\n", verdicts(g.Verification))
 	}
 
-	report := filepath.ToSlash(filepath.Join(".sdd", "features", f.Name, fmt.Sprintf(GroupReviewFile, g.ID)))
+	report := filepath.Join(r.Worktree, filepath.FromSlash(s.reviewFile(g.ID)))
 	next := "`sdd approve " + g.ID + "` or `sdd revise " + g.ID + " -m \"<what to change>\"`"
 	if g.Status != string(workflow.GroupAwaitingReview) {
 		next = "nothing to approve: " + r.Next
@@ -106,7 +107,7 @@ func ReviewBrief(ctx context.Context, s *Session) (string, error) {
 
 Look for bugs, unmet criteria, tests that do not really verify their criterion, violations of the profile, the guardrails or the architecture, security problems and needless complexity. Do not report style a formatter or linter already enforces.
 
-Write %s with this structure, then return a short summary:
+Write %s (this exact path, replacing any earlier report) with this structure, then return a short summary:
 
 `+"```markdown"+`
 # Review: %s %s

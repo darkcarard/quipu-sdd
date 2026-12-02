@@ -9,7 +9,7 @@ Every change can be traced from requirement to test, and back again:
 | `functional.md` | `FR-###`, `NFR-###`, `AC-###` definitions |
 | `technical.md` | Requirement Traceability table (FR/NFR → component), Testing Strategy (AC → test level) |
 | `plan.md` | `covers: [...]` on each task `T#.#` |
-| Git commit | Trailers `SDD-Feature`, `SDD-Group`, `SDD-Tasks`, `SDD-Covers`, `SDD-Run` |
+| Git commit | Trailers `SDD-Feature`, `SDD-Group`, `SDD-Tasks`, `SDD-Covers`, `SDD-Run` (a group's review report is committed apart, with `SDD-Feature` and `SDD-Review`) |
 | Tests | A `covers: AC-###` comment or a reference in the test name (in files the feature changed; `covers: <feature>/AC-###` anywhere) |
 
 ```

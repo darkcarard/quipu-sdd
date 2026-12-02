@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/darkcarard/quipu-sdd/internal/feature"
@@ -16,8 +18,9 @@ import (
 // Review is what the user sees before approving a group.
 type Review struct {
 	Group    GroupView
-	Worktree string // absolute path
-	Base     string // the commit the group started from; its changes are Base..worktree
+	Worktree string   // absolute path
+	Exclude  []string // paths in the worktree outside the group's changes (review reports)
+	Base     string   // the commit the group started from; its changes are Base..worktree
 	DiffStat string
 	Diff     string // only when requested
 	Next     string
@@ -43,7 +46,7 @@ func ReviewGroup(ctx context.Context, s *Session, withDiff bool) (Review, error)
 	if err != nil {
 		return Review{}, err
 	}
-	out := Review{Group: s.view(g), Worktree: wt.Dir, Base: g.BaseSHA}
+	out := Review{Group: s.view(g), Worktree: wt.Dir, Exclude: wt.Exclude, Base: g.BaseSHA}
 	if out.DiffStat, err = wt.DiffStat(ctx, g.BaseSHA); err != nil {
 		return out, err
 	}
@@ -72,9 +75,11 @@ func (s *Session) human() error {
 
 // Approved is the result of ApproveGroup.
 type Approved struct {
-	Group string
-	Last  bool // every group is now approved
-	Next  string
+	Group  string
+	Last   bool   // every group is now approved
+	Review string // the commit of the group's review report, if there was one
+	Note   string // a problem committing the report (the approval still stands)
+	Next   string
 }
 
 // ApproveGroup accepts the group awaiting review. Human-only.
@@ -98,6 +103,7 @@ func ApproveGroup(ctx context.Context, s *Session) (Approved, error) {
 	_ = s.record(journal.Event{Action: "group.approved", Status: journal.Info, IDs: []string{g.ID},
 		Detail: fmt.Sprintf("%s approved by %s", short(g.CommitSHA), s.Who)})
 	out := Approved{Group: g.ID}
+	out.Review, out.Note = s.commitReview(ctx, g.ID)
 	if s.active() == nil {
 		out.Last = true
 		f.SetPhase(workflow.Implemented)
@@ -108,6 +114,33 @@ func ApproveGroup(ctx context.Context, s *Session) (Approved, error) {
 	}
 	out.Next = f.Next()
 	return out, nil
+}
+
+// commitReview commits the group's review report, if the reviewer wrote one,
+// on the feature branch: one commit with only the report, outside the group's
+// commit (which was squashed before the review). It returns the commit, or a
+// note when it could not be made.
+func (s *Session) commitReview(ctx context.Context, id string) (sha, note string) {
+	wt, err := s.worktree(ctx)
+	if err != nil {
+		return "", "the review report was not committed: " + err.Error()
+	}
+	rel := s.reviewFile(id)
+	if _, err := os.Stat(filepath.Join(wt.Dir, filepath.FromSlash(rel))); err != nil {
+		return "", ""
+	}
+	msg := workspace.CommitMessage(fmt.Sprintf("sdd(%s): review %s", s.F.Name, id), workspace.Trailers{
+		Feature: s.F.Name, Review: id, RunID: s.F.State.RunID,
+	})
+	sha, err = workspace.Git{Dir: wt.Dir}.CommitPaths(ctx, msg, rel)
+	if err != nil {
+		return "", fmt.Sprintf("the review report %s was not committed: %v", rel, err)
+	}
+	if sha != "" {
+		s.F.State.CheckpointSHA = sha
+		_ = s.record(journal.Event{Action: "review.committed", Status: journal.Info, IDs: []string{id}, Detail: short(sha) + " " + rel})
+	}
+	return sha, ""
 }
 
 // ReviseGroup sends the group under review (or a failed group) back to the
@@ -121,7 +154,11 @@ func ReviseGroup(ctx context.Context, s *Session, feedback string) (GroupView, e
 		return GroupView{}, errors.New("feedback is required: say what the agent should change")
 	}
 	f := s.F
-	if f.Phase != workflow.Implementing {
+	switch f.Phase {
+	case workflow.Implementing:
+	case workflow.Implemented, workflow.Validated:
+		return GroupView{}, s.tooLateToRevise()
+	default:
 		return GroupView{}, s.phaseError()
 	}
 	g, err := s.target()
@@ -136,6 +173,25 @@ func ReviseGroup(ctx context.Context, s *Session, feedback string) (GroupView, e
 	f.State.Current = state.Cursor{Group: g.ID}
 	_ = s.record(journal.Event{Action: "group.revise", Status: journal.Info, IDs: []string{g.ID}, Detail: feedback})
 	return s.view(g), s.save()
+}
+
+// tooLateToRevise explains why a feature whose groups are all approved cannot
+// be revised, and what to do instead.
+func (s *Session) tooLateToRevise() error {
+	f := s.F
+	state := "every group is approved"
+	if f.Merged() {
+		state = "it is merged"
+	} else if f.Phase == workflow.Validated {
+		state = "it is validated"
+	}
+	msg := fmt.Sprintf("%s cannot be revised: %s, and a group can only be revised before its approval.", f.Name, state)
+	if f.Merged() {
+		msg += " To correct the wording of its specs or plan, edit them and approve the erratum (same IDs)."
+	} else {
+		msg += fmt.Sprintf(" Next for it: %s.", f.Next())
+	}
+	return fmt.Errorf("%w: %s", ErrNotImplementing, msg+" For new or changed behavior, start a new feature with `sdd spec new <feature>`")
 }
 
 // Resumed is the result of Resume.

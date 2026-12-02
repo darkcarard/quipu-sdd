@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strings"
 
 	"github.com/darkcarard/quipu-sdd/internal/agents"
 	"github.com/darkcarard/quipu-sdd/internal/app"
@@ -166,7 +167,9 @@ func (a *App) runReview(ctx context.Context, args []string) error {
 	var note string
 	if editor != "" {
 		name := filepath.Base(editor)
-		res, err := diffview.Open(ctx, diffview.Request{Editor: editor, Worktree: workspace.Open(r.Worktree, ""),
+		wt := workspace.Open(r.Worktree, "")
+		wt.Exclude = r.Exclude
+		res, err := diffview.Open(ctx, diffview.Request{Editor: editor, Worktree: wt,
 			Base: r.Base, Dir: diffview.ScratchDir(filepath.Base(r.Worktree), r.Group.ID)})
 		switch {
 		case err != nil:
@@ -202,16 +205,28 @@ func (a *App) runApproveGroup(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.Stdout, "approved %s\n\nNext: %s\n", r.Group, r.Next)
+	fmt.Fprintf(a.Stdout, "approved %s\n", r.Group)
+	if r.Review != "" {
+		fmt.Fprintf(a.Stdout, "committed its review report (%s)\n", app.Short(r.Review))
+	}
+	if r.Note != "" {
+		fmt.Fprintf(a.Stdout, "note: %s\n", r.Note)
+	}
+	fmt.Fprintf(a.Stdout, "\nNext: %s\n", r.Next)
 	return nil
 }
 
 func (a *App) runRevise(ctx context.Context, args []string) error {
 	fs := a.newFlagSet("revise")
 	msg := fs.String("m", "", "what the agent should change (required)")
-	arg, err := a.optionalTarget(fs, args, `sdd revise [<group> | <feature>] -m "<feedback>"`)
+	const usage = `sdd revise [<group> | <feature>] -m "<feedback>"`
+	arg, err := a.optionalTarget(fs, args, usage)
 	if err != nil {
 		return err
+	}
+	if strings.TrimSpace(*msg) == "" {
+		fmt.Fprintln(a.Stderr, "feedback is required: say with -m what the agent should change")
+		return a.usageErr(usage)
 	}
 	p, err := a.open()
 	if err != nil {
