@@ -4,24 +4,24 @@ All notable changes to Quipu (`sdd`). Versions follow [semantic versioning](http
 
 To update: `go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`, then `sdd init --agent <your agents>` in each project to add the new integration files (see the README).
 
-## Unreleased
+## v0.6.0 (2026-12-02)
 
 ### Added
 - `sdd mcp` adds a note to its tool results once the `sdd` binary was upgraded after the server started (the agent keeps the old version until the MCP server is reconnected): v0.5.0 users saw v0.4.0 lint results this way.
+- `task_done`, `group_verify` and validation say when `go test` took results from its cache (`[go test ./..., 97ms, 12 of 12 packages cached by go test]`), so a fast pass is not a mystery. To run every test every time, write `go test -count=1 ./...` in the technical spec's commands.
 
 ### Fixed
 - The amendment delta shown by `sdd spec approve --functional` no longer contradicts itself (*changes no IDs: the behavior … changes*): it says which IDs the amendment rewords, adds and retires, that rewording alone still changes what the feature requires, that such an amendment can be spec-only (no plan groups), and that a change of wording with the same meaning is an erratum.
 - An amendment opened by an older `sdd` (without the base texts) now names the reworded IDs: they are compared with the approved functional spec, and kept when the amendment approves its own.
-
 - The plan's "keep features to roughly 3–8 groups" warning counts only the original plan's groups, not those added by amendments (each amendment has its own limit, `limits.amend_max_groups`).
-
-- `task_done`, `group_verify` and validation say when `go test` took results from its cache (`[go test ./..., 97ms, 12 of 12 packages cached by go test]`), so a fast pass is not a mystery. To run every test every time, write `go test -count=1 ./...` in the technical spec's commands.
-
 - The guard hook no longer denies a Python or Node script fed by a heredoc (`python3 - <<'EOF'`) that only mentions a human-only command in its text, as when an agent edits a note, as long as the script cannot start processes (`subprocess`, `os.system`, `child_process`, `eval`, dynamic imports and the like still make it checked). `sdd approve --help` and the other human-only commands with `-h`/`--help` as their first argument are allowed: they only print the usage.
 - The guard hook also denies a human-only command passed as an argument list (`subprocess.run(['sdd', 'approve', 'G1'])`), which got through before.
 
 ### Changed
 - `guide change` says when an amendment edits an ID in place (an FR narrowed while its ACs stay valid; an AC whose tests still prove the new text) and when it retires it for a new ID (an AC whose expected outcome changes).
+
+### Upgrading a project
+- Nothing to reinstall: the guard hook (`sdd hook pre-tool-use`) and the guides are in the binary. After upgrading, reconnect the `sdd` MCP server (`/mcp` in Claude Code) or restart the agent session; from this version on, `sdd mcp` itself says when that is needed.
 
 ## v0.5.0 (2026-12-02)
 
