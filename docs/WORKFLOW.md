@@ -91,6 +91,7 @@ Antigravity only reads command permission lists from your global settings, which
 | `sdd-review [<group>]` | An expert review of the group under review, before you approve it | M8 |
 | `sdd-deep-review <feature>` | A semantic review of the code against the acceptance criteria | M6 |
 | `sdd-adopt [area]` | Documenting an existing project as baseline specs (see [Adopting an existing project](#adopting-an-existing-project-brownfield)) | M7 |
+| `sdd-change <feature> <request>` | Fixing or changing a merged or baseline feature: classifies the request (fix, amendment, new feature, erratum) and drafts the fix record or the amendment (see [Fixes after the merge](#fixes-after-the-merge)) | M9 |
 
 This document writes them as `/sdd-spec`; in Codex they are `$sdd-spec`. Re-running `sdd init --agent <name>` after upgrading `sdd` adds the files of new milestones; existing ones are left as they are.
 
@@ -101,7 +102,7 @@ This document writes them as `/sdd-spec`; in Codex they are `$sdd-spec`. Re-runn
 | Tool | Purpose | CLI equivalent |
 |---|---|---|
 | `status` | Phase, artifact statuses and the next action | `sdd status` |
-| `guide` | Instructions, format rules and template for `workflow`, `functional`, `technical` and `plan` (`implement` in M5), plus the status of a given feature and, for `plan`, its coverage checklist | `sdd guide <topic> [--feature <feature>]` |
+| `guide` | Instructions, format rules and template for `workflow`, `functional`, `technical`, `plan`, `implement`, `adopt` and `change`, plus the status of a given feature and, for `plan`, its coverage checklist | `sdd guide <topic> [--feature <feature>]` |
 | `spec_new` | Create a feature and its functional spec, or its technical spec | `sdd spec new` |
 | `plan_new` | Create `plan.md` from the template, with the source hashes stamped | `sdd plan new` |
 | `lint` | Lint the feature's artifacts (plan validation included) | `sdd spec lint` |
@@ -112,6 +113,8 @@ This document writes them as `/sdd-spec`; in Codex they are `$sdd-spec`. Re-runn
 | `group_verify` | Verify the whole group and squash it into one commit | `sdd group verify` |
 | `review_context` | With a group (or no arguments): the brief for an expert review of that group. With only a feature: specs, plan, commits and test references for a deep review | `sdd review [<group>\|<feature>] --context` |
 | `adopt_context` | An inventory of an existing project for `/sdd-adopt` | `sdd adopt --context` |
+| `fix_new` | Open a fix of a merged or baseline feature and write its record | `sdd fix new` |
+| `amend_open` | Open an amendment of a merged feature | `sdd amend` |
 
 ## State Machine
 

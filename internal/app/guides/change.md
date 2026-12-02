@@ -1,0 +1,30 @@
+# Changing a merged feature
+
+Once a feature is merged (or baselined), a change to its code goes through one of three lanes. Classify the request first and propose the lane to the user; the user's approval confirms it.
+
+| The request | Lane |
+|---|---|
+| The code does not do what an approved AC says | **fix** (`fix_new`) |
+| A small change of what the feature does: a criterion changes, is added or is retired | **amendment** (`amend_open`) |
+| New capability, or more than `limits.amend_max_groups` groups of work | **new feature** with `depends_on: [<feature>]` (`guide functional`) |
+| A spec text is wrong but the behavior is right (wording, a typo) | **erratum**: edit the spec, same IDs; the user approves it |
+
+If the behavior is not described by any AC, it is not a fix: it is an amendment (or a new feature). A feature has at most one fix or amendment open; `status` shows it.
+
+## Fix
+
+1. Call `trace` on the AC to find the code and tests, and confirm the defect (reproduce it if you can).
+2. Call `fix_new` with the feature, the anchor ACs and a one-line title. It writes `specs/<feature>/fixes/F#.md` with the expected behavior filled in.
+3. Fill in **Observed** (what happens instead), **Cause** (if known) and **Regression test** (the test that will fail before the fix and pass after it, with `covers: AC-###`). Run `lint`.
+4. Ask the user to approve it with `sdd fix approve <feature> F#`, then to run `sdd implement <feature>`.
+5. Implement it like a group (`guide implement`): `task_next`, change the code in the fix's worktree, add the regression test with `// covers: AC-###`, `task_done`, `group_verify`. A fix never touches `specs/` or `.sdd/` and stays within `limits.fix_max_files` / `fix_max_lines` outside tests; if it cannot, stop and tell the user it is an amendment or a new feature.
+6. The user reviews (`sdd review F#`, `sdd approve F#`), validates and merges.
+
+## Amendment
+
+1. Call `amend_open` with the feature and a one-line title. It appends `## Amendment A#: <title>` with a `- motivation:` line to the plan.
+2. Edit the functional spec: add new IDs (next free numbers) and retire changed ones with `~~AC-003~~`; never delete or renumber. Run `lint`. The user approves it with `sdd spec approve <feature> --functional`, which shows the delta.
+3. Update the technical spec (map the new IDs in Requirement Traceability and Testing Strategy). Run `lint` and `sync_check`; the user approves it with `sdd spec approve <feature> --technical`.
+4. Fill in the motivation and add one or two groups under the amendment's section, numbered after the last group, in the usual format (`guide plan`). Do not edit the earlier groups, except to drop a retired ID from their `covers`. A task that removes or rewrites the code or tests of a retired ID lists it in `retires: [AC-###]`. Run `lint`; the user approves with `sdd plan approve <feature>`.
+5. The user runs `sdd implement <feature>`; implement its groups as usual (`guide implement`), with a test `covers:` line for every AC they cover.
+6. The user reviews, validates and merges; the groups then belong to the feature.

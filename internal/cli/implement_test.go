@@ -194,7 +194,7 @@ func TestApprovalCommitsAndMerge(t *testing.T) {
 	}
 	contains(t, mustRun(t, dir, ExitError, "merge", sddtest.Feature), "already merged into main")
 	contains(t, mustRun(t, dir, ExitError, "revise", sddtest.Feature, "-m", "Change it"),
-		"user-signup cannot be revised: it is merged", "sdd fix new user-signup <AC-###>", "approve the erratum", "sdd spec new <feature>")
+		"user-signup cannot be revised: it is merged", "sdd fix new user-signup <AC-###>", "approve the erratum", "sdd amend user-signup", "/sdd-change user-signup")
 	contains(t, mustRun(t, dir, ExitOK, "status", sddtest.Feature), "git branch -d sdd/user-signup")
 }
 
@@ -274,7 +274,7 @@ func TestErratumAfterMergeCLI(t *testing.T) {
 	}
 	git("branch", "-D", "sdd/user-signup")
 	out = mustRun(t, dir, ExitOK, "status", sddtest.Feature)
-	contains(t, out, "Next: nothing: sdd/user-signup was merged into main\n")
+	contains(t, out, "Next: nothing: sdd/user-signup was merged into main. To fix or change it, use `/sdd-change user-signup`")
 	if strings.Contains(out, "branch sdd/user-signup") || strings.Contains(out, "git branch -d") {
 		t.Errorf("status shows a deleted branch:\n%s", out)
 	}

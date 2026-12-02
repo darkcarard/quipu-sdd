@@ -498,7 +498,7 @@ func (f *Feature) Next() string {
 		if c := f.State.OpenChange(); c != nil {
 			return f.changeNext(c)
 		}
-		return fmt.Sprintf("nothing: the baseline is approved. New features that build on this code declare `depends_on: [%s]`; if one changes adopted behavior, revise this baseline's specs and re-approve them", n)
+		return fmt.Sprintf("nothing: the baseline is approved. New features that build on this code declare `depends_on: [%s]`; to fix a defect against one of its criteria, use %s", n, Skill("sdd-change", n))
 	case workflow.Validated:
 		if c := f.State.OpenChange(); c != nil && f.Merged() {
 			return f.changeNext(c)
@@ -515,10 +515,11 @@ func (f *Feature) Next() string {
 			if f.BranchExists() {
 				todo = append(todo, fmt.Sprintf("delete the branch with `git branch -d sdd/%s` once you no longer need it", n))
 			}
+			change := fmt.Sprintf(". To fix or change it, use %s", Skill("sdd-change", n))
 			if len(todo) == 0 {
-				return fmt.Sprintf("nothing: sdd/%s was merged into %s", n, m.Into)
+				return fmt.Sprintf("nothing: sdd/%s was merged into %s%s", n, m.Into, change)
 			}
-			return fmt.Sprintf("nothing: sdd/%s was merged into %s; %s", n, m.Into, strings.Join(todo, ", and "))
+			return fmt.Sprintf("nothing: sdd/%s was merged into %s; %s%s", n, m.Into, strings.Join(todo, ", and "), change)
 		}
 		return fmt.Sprintf("merge it with `sdd merge %s` (into the branch checked out in the project, from any directory; removes the worktree), or merge sdd/%s your own way (PR, rebase) and then run `sdd merge %s` to record it", n, n, n)
 	}

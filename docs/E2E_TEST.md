@@ -36,7 +36,7 @@ git add -A && git commit -m "init"   # sdd implement needs at least one commit
 - **Antigravity:** the seven skills in `.agents/skills/`, `AGENTS.md`, `.agents/mcp_config.json` and `.agents/hooks.json`.
 
 ## 2. Open the agent
-**Claude Code:** run `claude` and approve the `sdd` MCP server when asked. Check with `/mcp` that `sdd` is connected with its 12 tools, and type `/` to see `/sdd-spec`, `/sdd-tech`, `/sdd-plan`, `/sdd-implement`, `/sdd-review`, `/sdd-deep-review` and `/sdd-adopt`, and `/agents` to see `sdd-reviewer`.
+**Claude Code:** run `claude` and approve the `sdd` MCP server when asked. Check with `/mcp` that `sdd` is connected with its 14 tools, and type `/` to see `/sdd-spec`, `/sdd-tech`, `/sdd-plan`, `/sdd-implement`, `/sdd-review`, `/sdd-deep-review`, `/sdd-adopt` and `/sdd-change`, and `/agents` to see `sdd-reviewer`.
 
 **Codex:** run `codex` and trust the project when asked (Codex ignores `.codex/` otherwise). Then:
 - `/mcp` lists the `sdd` server and its 12 tools;

@@ -188,11 +188,12 @@ func (s *Session) tooLateToRevise() error {
 	}
 	msg := fmt.Sprintf("%s cannot be revised: %s, and a group can only be revised before its approval.", f.Name, state)
 	if f.Merged() {
-		msg += fmt.Sprintf(" If the code does not meet an approved acceptance criterion, open a fix: `sdd fix new %s <AC-###> --title \"<defect>\"`."+
-			" To correct the wording of its specs or plan, edit them and approve the erratum (same IDs).", f.Name)
-	} else {
-		msg += fmt.Sprintf(" Next for it: %s.", f.Next())
+		msg += fmt.Sprintf(" To change it, use %s: a fix if the code does not meet an approved acceptance criterion (`sdd fix new %s <AC-###> --title \"<defect>\"`),"+
+			" an amendment for a small change of behavior (`sdd amend %s --title \"<change>\"`), or a new feature with `depends_on: [%s]`."+
+			" To correct the wording of its specs or plan, edit them and approve the erratum (same IDs).", feature.Skill("sdd-change", f.Name), f.Name, f.Name, f.Name)
+		return fmt.Errorf("%w: %s", ErrNotImplementing, msg)
 	}
+	msg += fmt.Sprintf(" Next for it: %s.", f.Next())
 	return fmt.Errorf("%w: %s", ErrNotImplementing, msg+" For new or changed behavior, start a new feature with `sdd spec new <feature>`")
 }
 

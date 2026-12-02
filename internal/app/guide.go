@@ -18,7 +18,7 @@ import (
 var guides embed.FS
 
 // GuideTopics are the topics `sdd guide` serves.
-var GuideTopics = []string{"workflow", "functional", "technical", "plan", "implement", "adopt"}
+var GuideTopics = []string{"workflow", "functional", "technical", "plan", "implement", "adopt", "change"}
 
 // upcoming are guide topics that arrive with a later milestone.
 var upcoming = map[string]string{}
@@ -38,6 +38,16 @@ func (a *App) Guide(topic, arg string) (string, error) {
 	case "adopt":
 		b, err := guides.ReadFile("guides/adopt.md")
 		return string(b), err
+	case "change", "fix", "amend":
+		b, err := guides.ReadFile("guides/change.md")
+		if err != nil || arg == "" {
+			return string(b), err
+		}
+		d, err := a.Status(arg)
+		if err != nil {
+			return "", err
+		}
+		return string(b) + "\n## This feature\n\n" + FormatDetail(d), nil
 	case "implement":
 		b, err := guides.ReadFile("guides/implement.md")
 		if err != nil || arg == "" {
