@@ -4,7 +4,7 @@ All notable changes to Quipu (`sdd`). Versions follow [semantic versioning](http
 
 To update: `go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`, then `sdd init --agent <your agents>` in each project to add the new integration files (see the README).
 
-## Unreleased
+## v0.5.0 (2026-12-02)
 
 ### Added
 - **Spec-only amendments.** An amendment may have no plan groups: the specs change to say what the code already does (for example, narrowing an FR the code already enforces), and the plan approval closes it with nothing to implement. `lint` warns that it has no groups.
