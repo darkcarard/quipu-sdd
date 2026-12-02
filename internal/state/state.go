@@ -171,6 +171,11 @@ type Change struct {
 	BaseIDs    []string `json:"base_ids,omitempty"`
 	BaseActive []string `json:"base_active,omitempty"`
 	Frozen     []string `json:"frozen,omitempty"`
+	// BaseTexts are the text hashes of those IDs (see workflow.Approval.Texts).
+	BaseTexts map[string]string `json:"base_texts,omitempty"`
+	// SpecOnly marks an amendment approved with no plan groups: it changes the
+	// specs to match code that already behaves as they now say.
+	SpecOnly bool `json:"spec_only,omitempty"`
 	Run
 }
 
@@ -181,7 +186,7 @@ type Stamp struct {
 }
 
 // Open reports whether the change is still in progress.
-func (c Change) Open() bool { return c.Dropped == nil && c.Merged == nil }
+func (c Change) Open() bool { return c.Dropped == nil && c.Merged == nil && !c.SpecOnly }
 
 // OpenChange returns the change in progress, or nil.
 func (s *FeatureState) OpenChange() *Change {

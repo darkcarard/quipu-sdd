@@ -35,12 +35,19 @@ func (f *Feature) OpenAmendment(title string, who Identity, now time.Time) (*sta
 	if err := f.changeable(state.Amendment); err != nil {
 		return nil, err
 	}
-	if errata := f.Errata(); len(errata) > 0 {
-		return nil, fmt.Errorf("%s has an unapproved edit to %s: approve it as an erratum (`%s`) or revert it before opening an amendment",
-			f.Name, FileName(errata[0]), ApproveCommand(f.Name, errata[0]))
-	}
 	if f.Plan == nil || f.Functional == nil {
 		return nil, fmt.Errorf("%s has no plan or functional spec to amend", f.Name)
+	}
+	// Edits to the specs may already be made (they become the amendment's
+	// delta), but the amendment starts from the approved versions.
+	if f.Statuses[workflow.Plan] == workflow.StatusModified {
+		return nil, fmt.Errorf("%s has an unapproved edit to plan.md: approve it as an erratum (`%s`) or revert it before opening an amendment",
+			f.Name, ApproveCommand(f.Name, workflow.Plan))
+	}
+	base := f.approvedFunctional()
+	if base == nil {
+		return nil, fmt.Errorf("the approved version of %s's functional spec is not the last committed one: commit or revert the edits to %s before opening an amendment",
+			f.Name, f.Files[workflow.Functional].Rel)
 	}
 	id := f.State.NextChangeID(state.Amendment)
 	file := f.Files[workflow.Plan]
@@ -51,7 +58,8 @@ func (f *Feature) OpenAmendment(title string, who Identity, now time.Time) (*sta
 	}
 	c := state.Change{ID: id, Kind: state.Amendment, Title: title, Phase: workflow.ChangeDrafting,
 		OpenedBy: who.String(), OpenedAt: now.UTC(),
-		BaseIDs: f.Functional.IDs(), BaseActive: f.Functional.Active(spec.KindFR, spec.KindNFR, spec.KindAC), Frozen: groupSignatures(f.Plan.Groups)}
+		BaseIDs: base.IDs(), BaseActive: base.Active(spec.KindFR, spec.KindNFR, spec.KindAC), Frozen: groupSignatures(f.Plan.Groups),
+		BaseTexts: textHashes(base)}
 	f.State.Changes = append(f.State.Changes, c)
 	if err := f.SaveState(); err != nil {
 		return nil, err
@@ -99,12 +107,13 @@ func frozenSignatures(frozen, skip []string) []string {
 }
 
 // AmendmentDelta returns the IDs the open amendment adds to the functional
-// spec and the ones it retires.
-func (f *Feature) AmendmentDelta() (added, retired []string) {
+// spec, the ones it retires and the ones whose text it changes.
+func (f *Feature) AmendmentDelta() (added, retired, changed []string) {
 	c := f.Amending()
 	if c == nil || f.Functional == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
+	retiredNow := map[string]bool{}
 	for _, id := range f.Functional.IDs() {
 		if !slices.Contains(c.BaseIDs, id) {
 			added = append(added, id)
@@ -114,9 +123,15 @@ func (f *Feature) AmendmentDelta() (added, retired []string) {
 	for _, id := range c.BaseActive {
 		if !slices.Contains(active, id) {
 			retired = append(retired, id)
+			retiredNow[id] = true
 		}
 	}
-	return added, retired
+	for _, id := range changedIDs(c.BaseTexts, f.Functional) {
+		if !retiredNow[id] {
+			changed = append(changed, id)
+		}
+	}
+	return added, retired, changed
 }
 
 // DeltaText describes the open amendment's delta for approval output.
@@ -125,8 +140,20 @@ func (f *Feature) DeltaText() string {
 	if c == nil {
 		return ""
 	}
-	added, retired := f.AmendmentDelta()
+	return f.DeltaSummary() + fmt.Sprintf(": the behavior of %s changes. If it should not, drop it with `sdd amend drop %s %s` and revert the edits", f.Name, f.Name, c.ID)
+}
+
+// DeltaSummary is "amendment A1 changes FR-001 and adds AC-004", or "".
+func (f *Feature) DeltaSummary() string {
+	c := f.Amending()
+	if c == nil {
+		return ""
+	}
+	added, retired, changed := f.AmendmentDelta()
 	var parts []string
+	if len(changed) > 0 {
+		parts = append(parts, "changes "+strings.Join(changed, ", "))
+	}
 	if len(added) > 0 {
 		parts = append(parts, "adds "+strings.Join(added, ", "))
 	}
@@ -136,8 +163,7 @@ func (f *Feature) DeltaText() string {
 	if len(parts) == 0 {
 		parts = append(parts, "changes no IDs")
 	}
-	return fmt.Sprintf("amendment %s %s: the behavior of %s changes. If it should not, drop it with `sdd amend drop %s %s` and revert the edits",
-		c.ID, strings.Join(parts, " and "), f.Name, f.Name, c.ID)
+	return fmt.Sprintf("amendment %s %s", c.ID, strings.Join(parts, " and "))
 }
 
 // lintAmendment checks the plan of an open amendment: the groups approved
@@ -162,7 +188,7 @@ func (f *Feature) lintAmendment() diag.List {
 		ds.Errorf(0, "the section \"## Amendment %s: %s\" is missing: the amendment's groups go under it", c.ID, c.Title)
 		return ds
 	}
-	added, retired := f.AmendmentDelta()
+	added, retired, _ := f.AmendmentDelta()
 	if sig, frozen := groupSignatures(before, retired...), frozenSignatures(c.Frozen, retired); !slices.Equal(sig, frozen) {
 		ds.Errorf(0, "the groups approved before amendment %s changed: an amendment only adds groups under its own section, and may only drop the IDs it retires from earlier tasks' covers (approved: %s; now: %s)",
 			c.ID, strings.Join(frozen, ";"), strings.Join(sig, ";"))
@@ -173,7 +199,7 @@ func (f *Feature) lintAmendment() diag.List {
 	}
 	switch {
 	case len(mine) == 0:
-		ds.Errorf(0, "amendment %s has no groups yet: add them under its section, numbered after the last group", c.ID)
+		ds.Warnf(0, "amendment %s has no groups: approving the plan closes it as spec-only, which says the code already does what the specs now say. If the code must change, add its groups under its section, numbered after the last group", c.ID)
 	case len(mine) > limit:
 		ds.Errorf(0, "amendment %s has %d groups (limit %d, limits.amend_max_groups): too big for an amendment; make it a new feature with `depends_on: [%s]`",
 			c.ID, len(mine), limit, f.Name)
@@ -230,7 +256,7 @@ func (f *Feature) amendmentNext(c *state.Change) string {
 			pending = append(pending, "`"+ApproveCommand(f.Name, a)+"`")
 		}
 	}
-	msg := fmt.Sprintf("amendment %s: describe the change in the specs (new IDs, retired ones struck through with ~~) and add its groups under \"## Amendment %s\" in specs/%s/plan.md, with your agent (%s)",
+	msg := fmt.Sprintf("amendment %s: describe the change in the specs (changed text, new IDs, retired ones struck through with ~~) and add its groups under \"## Amendment %s\" in specs/%s/plan.md (none if the code already does it: a spec-only amendment), with your agent (%s)",
 		c.ID, c.ID, f.Name, Skill("sdd-change", f.Name))
 	if len(pending) > 0 {
 		msg += "; then the user approves, in order: " + strings.Join(pending, ", ")

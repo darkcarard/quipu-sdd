@@ -306,3 +306,20 @@ func containsKind(kinds []Kind, k Kind) bool {
 	}
 	return false
 }
+
+// Texts returns the text of every FR, NFR and AC by ID (a requirement's title
+// and description, a criterion's text), with whitespace collapsed, so two
+// versions of a spec can be compared ID by ID.
+func (f *Functional) Texts() map[string]string {
+	out := map[string]string{}
+	norm := func(s ...string) string { return strings.Join(strings.Fields(strings.Join(s, " ")), " ") }
+	for _, list := range [][]Requirement{f.Requirements, f.NFRs} {
+		for _, r := range list {
+			out[r.ID] = norm(r.Title, r.Text)
+			for _, c := range r.Criteria {
+				out[c.ID] = norm(c.Text)
+			}
+		}
+	}
+	return out
+}

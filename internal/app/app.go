@@ -510,6 +510,8 @@ type Approved struct {
 	Restamped []string
 	// Amendment describes what an approval of an open amendment approves.
 	Amendment string
+	// Reworded lists the IDs a functional erratum rewords.
+	Reworded []string
 }
 
 // ErrBlocked is returned (with the diagnostics) when lint or sync errors block an approval.
@@ -520,6 +522,9 @@ type ApproveOptions struct {
 	// FromWorktree first copies the version of the artifact edited in the
 	// feature's worktree into the project checkout, then approves it.
 	FromWorktree bool
+	// Erratum confirms that a functional erratum of a merged feature that
+	// rewords FRs or ACs keeps their meaning (`--erratum`).
+	Erratum bool
 }
 
 // ErrWorktreeVersion is returned when the artifact was edited in the feature's
@@ -553,6 +558,11 @@ func (a *App) ApproveWith(ctx context.Context, arg string, art workflow.Artifact
 				return err
 			}
 		}
+		amendID, summary := "", f.DeltaSummary()
+		if c := f.Amending(); c != nil {
+			amendID = c.ID
+		}
+		f.WordingOnly = opts.Erratum
 		ds, err := f.Approve(art, who, a.now())
 		out = Approved{Feature: f.Name, File: f.Files[art].Rel, Diagnostics: newReport(1, 1, ds)}
 		switch {
@@ -564,10 +574,12 @@ func (a *App) ApproveWith(ctx context.Context, arg string, art workflow.Artifact
 		}
 		appr := f.State.Approvals[art]
 		out.Hash, out.By, out.Phase, out.Next = appr.Hash, appr.By, string(f.Phase), f.Next()
-		out.Erratum = f.Merged()
-		if c := f.Amending(); c != nil {
-			out.Erratum = false
+		out.Erratum = f.Merged() && amendID == ""
+		out.Reworded = f.Reworded
+		if c := f.State.Change(amendID); c != nil {
 			switch {
+			case c.SpecOnly:
+				out.Amendment = fmt.Sprintf("amendment %s is approved and closed as spec-only (%s): the specs now say what the code already does, so there is nothing to implement", c.ID, summary)
 			case c.Phase == workflow.ChangeApproved:
 				out.Amendment = fmt.Sprintf("amendment %s is approved: %s", c.ID, f.DeltaText())
 			case art == workflow.Functional:
@@ -586,8 +598,8 @@ func (a *App) ApproveWith(ctx context.Context, arg string, art workflow.Artifact
 		if out.Erratum {
 			what = "an erratum to " + what
 		}
-		if c := f.Amending(); c != nil {
-			what += " (amendment " + c.ID + ")"
+		if amendID != "" {
+			what += " (amendment " + amendID + ")"
 		}
 		out.Commit, out.CommitNote = a.commitRecords(ctx, name, fmt.Sprintf("sdd(%s): approve %s", name, what))
 		return nil

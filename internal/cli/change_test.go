@@ -140,7 +140,7 @@ func TestAmendmentLane(t *testing.T) {
 	plan := spec("plan.md")
 	plan = strings.Replace(plan, "- covers: [FR-002, AC-003]", "- covers: [FR-002]", 1)
 	writeSpec(t, dir, "plan.md", plan)
-	contains(t, mustRun(t, dir, ExitError, "plan", "approve", f), "amendment A1 has no groups yet", "AC-004 is added by amendment A1 but none of its tasks covers it")
+	contains(t, mustRun(t, dir, ExitError, "plan", "approve", f), "amendment A1 has no groups: approving the plan closes it as spec-only", "AC-004 is added by amendment A1 but none of its tasks covers it")
 	plan = strings.Replace(plan, "- motivation: <!-- why the behavior changes, and why it is not a fix or a new feature -->",
 		"- motivation: users abandon signup when the mail is late.", 1) + `
 ## G4: Timely confirmation
@@ -179,4 +179,49 @@ func TestAmendmentLane(t *testing.T) {
 	mustRun(t, dir, ExitOK, "sync", "check", f)
 	contains(t, mustRun(t, dir, ExitOK, "trace", "user-signup/AC-004"), "G4 Timely confirmation", "internal/mail/mail_test.go")
 	contains(t, mustRun(t, dir, ExitOK, "validate", f), "validation PASSED")
+}
+
+// TestRewordingAfterMerge covers an edit that changes the text of a merged
+// feature's requirements: approving it as an erratum needs --erratum, and the
+// alternative is a spec-only amendment, opened over the pending edit, whose
+// delta names the changed IDs and which closes with the plan approval.
+func TestRewordingAfterMerge(t *testing.T) {
+	dir, _, git := validatedProject(t)
+	f := sddtest.Feature
+	mustRun(t, dir, ExitOK, "merge", f)
+	spec := func(name string) string {
+		b, _ := os.ReadFile(filepath.Join(dir, "specs", f, name))
+		return string(b)
+	}
+	functional := spec("functional.md")
+
+	// A wording fix of AC-001: refused without --erratum, accepted with it.
+	writeSpec(t, dir, "functional.md", strings.Replace(functional, "then an account is created.", "then the account is created.", 1))
+	contains(t, mustRun(t, dir, ExitError, "spec", "approve", f, "--functional"),
+		"rewords AC-001", "`sdd spec approve user-signup --functional --erratum`", "sdd amend user-signup")
+	contains(t, mustRun(t, dir, ExitOK, "spec", "approve", f, "--functional", "--erratum"),
+		"erratum of a merged feature", "rewords AC-001 with the same meaning")
+
+	// Narrowing FR-001: the user opens an amendment with the edit already made.
+	writeSpec(t, dir, "functional.md", strings.Replace(spec("functional.md"),
+		"create an account from an email and a password.", "create an account from a company email and a password.", 1))
+	contains(t, mustRun(t, dir, ExitError, "spec", "approve", f, "--functional"), "rewords FR-001")
+	contains(t, mustRun(t, dir, ExitOK, "amend", f, "--title", "Company emails only"), "opened amendment A1", "a spec-only amendment")
+	contains(t, mustRun(t, dir, ExitOK, "spec", "approve", f, "--functional"), "amendment A1 changes FR-001: the behavior of user-signup changes")
+	mustRun(t, dir, ExitOK, "spec", "approve", f, "--technical")
+	plan := strings.Replace(spec("plan.md"), "- motivation: <!-- why the behavior changes, and why it is not a fix or a new feature -->",
+		"- motivation: the code already rejects other domains; the spec did not say so.", 1)
+	writeSpec(t, dir, "plan.md", plan)
+	contains(t, mustRun(t, dir, ExitOK, "plan", "approve", f),
+		"warning: amendment A1 has no groups", "amendment A1 is approved and closed as spec-only (amendment A1 changes FR-001)", "nothing to implement")
+	contains(t, git("log", "-1", "--format=%s", "main"), "approve the plan (amendment A1)")
+
+	out := mustRun(t, dir, ExitOK, "status", f)
+	contains(t, out, "A1  amendment  merged", "Next: nothing: sdd/user-signup was merged into main")
+	if strings.Contains(out, "worktrees/user-signup-A1") {
+		t.Errorf("a spec-only amendment has no worktree:\n%s", out)
+	}
+	mustRun(t, dir, ExitOK, "sync", "check", f)
+	// The next amendment can be opened.
+	contains(t, mustRun(t, dir, ExitOK, "amend", f, "--title", "Next"), "opened amendment A2")
 }

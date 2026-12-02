@@ -156,6 +156,9 @@ type Approval struct {
 	// IDs are the IDs defined by the approved content (including retired ones),
 	// so a later edit that deletes or renumbers an ID can be detected.
 	IDs []string `json:"ids,omitempty"`
+	// Texts are short hashes of the text of every FR, NFR and AC of an
+	// approved functional spec, so a later edit can name the IDs it rewords.
+	Texts map[string]string `json:"texts,omitempty"`
 }
 
 // ArtifactStatus is the derived status of an artifact.

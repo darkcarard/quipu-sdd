@@ -20,6 +20,9 @@ import (
 )
 
 var (
+	// ErrRewording is returned when a merged feature's functional erratum
+	// rewords FRs or ACs and the user did not confirm it keeps their meaning.
+	ErrRewording = errors.New("the erratum changes the text of requirements")
 	// ErrNotChangeable is returned when a fix or an amendment is opened on a
 	// feature that is neither merged nor (for a fix) a baseline.
 	ErrNotChangeable = errors.New("only a merged feature can take a fix or an amendment")

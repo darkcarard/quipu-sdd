@@ -4,6 +4,19 @@ All notable changes to Quipu (`sdd`). Versions follow [semantic versioning](http
 
 To update: `go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`, then `sdd init --agent <your agents>` in each project to add the new integration files (see the README).
 
+## Unreleased
+
+### Added
+- **Spec-only amendments.** An amendment may have no plan groups: the specs change to say what the code already does (for example, narrowing an FR the code already enforces), and the plan approval closes it with nothing to implement. `lint` warns that it has no groups.
+- An amendment can be opened over edits already made to the functional or technical spec: it starts from the approved versions, so those edits become its delta. The delta also names the IDs whose text changes (*amendment A1 changes FR-001, FR-007*).
+
+### Changed
+- **Errata fix wording only.** A functional erratum of a merged feature that changes the text of FRs, NFRs or ACs is refused unless the user confirms with `sdd spec approve <feature> --functional --erratum` that their meaning is unchanged; otherwise the message points to `sdd amend`. Approvals now record a hash of each requirement's text (`texts` in `state.json`); for older approvals the last committed version is compared.
+- `guide change` and `/sdd-change` say when a change of meaning is an amendment, and when an amendment is spec-only.
+
+### Upgrading a project
+- Nothing to reinstall: `guide change` is served by the binary.
+
 ## v0.4.0 (2026-12-02)
 
 ### Added

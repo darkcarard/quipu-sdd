@@ -61,6 +61,12 @@ type Feature struct {
 	// Restamped lists the artifacts whose source hashes the last Approve of an
 	// erratum refreshed (and kept approved).
 	Restamped []workflow.Artifact
+	// Reworded lists the IDs whose text the last Approve of a functional
+	// erratum changed (an erratum may only fix their wording).
+	Reworded []string
+	// WordingOnly is the user's confirmation (`--erratum`) that a functional
+	// erratum that rewords FRs or ACs keeps their meaning.
+	WordingOnly bool
 }
 
 // List returns the names of every feature in the project (from specs/ and .sdd/features/), sorted.

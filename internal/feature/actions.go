@@ -246,9 +246,17 @@ func (f *Feature) Approve(a workflow.Artifact, who Identity, now time.Time) (dia
 	}
 	amend := f.Amending()
 	erratum := f.Merged() && amend == nil
+	f.Reworded = nil
 	if erratum {
 		if err := f.checkErratum(a); err != nil {
 			return nil, err
+		}
+		if a == workflow.Functional {
+			f.Reworded = f.EditedIDs()
+			if len(f.Reworded) > 0 && !f.WordingOnly {
+				return nil, fmt.Errorf("%w: this edit of %s rewords %s. An erratum may only fix wording: if their meaning is unchanged, approve it with `%s --erratum`. If it changes what they require (narrower, wider or different), it is an amendment: open one with `sdd amend %s --title \"<change>\"` (the edits can stay; its approval records them as its delta)",
+					ErrRewording, FileName(a), strings.Join(f.Reworded, ", "), ApproveCommand(f.Name, a), f.Name)
+			}
 		}
 	}
 
@@ -307,7 +315,7 @@ func (f *Feature) Approve(a workflow.Artifact, who Identity, now time.Time) (dia
 	}
 	switch a {
 	case workflow.Functional:
-		appr.IDs = f.Functional.IDs()
+		appr.IDs, appr.Texts = f.Functional.IDs(), textHashes(f.Functional)
 	case workflow.Technical:
 		appr.IDs = f.Technical.IDs()
 	}
@@ -326,6 +334,10 @@ func (f *Feature) Approve(a workflow.Artifact, who Identity, now time.Time) (dia
 	}
 	if amend != nil && a == workflow.Plan {
 		amend.Phase = workflow.ChangeApproved // the last approval of the amendment
+		if len(f.AmendmentPlan(amend.ID).Groups) == 0 {
+			// A spec-only amendment: the code already does what the specs now say.
+			amend.Phase, amend.SpecOnly = workflow.ChangeMerged, true
+		}
 	}
 	f.State.Phase = f.Phase
 	if err := f.Layout.Save(f.State); err != nil {
@@ -336,8 +348,14 @@ func (f *Feature) Approve(a workflow.Artifact, who Identity, now time.Time) (dia
 	if amend != nil {
 		detail += fmt.Sprintf(" (amendment %s)", amend.ID)
 	}
+	if amend != nil && amend.SpecOnly {
+		detail += "; spec-only, closed with no code changes"
+	}
 	if erratum {
 		detail += " (erratum of a merged feature)"
+		if len(f.Reworded) > 0 {
+			detail += "; rewords " + strings.Join(f.Reworded, ", ")
+		}
 		for _, d := range f.Restamped {
 			hashes[string(d)] = f.Files[d].Hash
 		}
