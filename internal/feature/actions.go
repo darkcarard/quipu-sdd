@@ -244,7 +244,8 @@ func (f *Feature) Approve(a workflow.Artifact, who Identity, now time.Time) (dia
 	if f.Statuses[a] == workflow.StatusApproved {
 		return nil, ErrAlreadyApproved
 	}
-	erratum := f.Merged()
+	amend := f.Amending()
+	erratum := f.Merged() && amend == nil
 	if erratum {
 		if err := f.checkErratum(a); err != nil {
 			return nil, err
@@ -323,12 +324,18 @@ func (f *Feature) Approve(a workflow.Artifact, who Identity, now time.Time) (dia
 			return fail(err.Error(), err)
 		}
 	}
+	if amend != nil && a == workflow.Plan {
+		amend.Phase = workflow.ChangeApproved // the last approval of the amendment
+	}
 	f.State.Phase = f.Phase
 	if err := f.Layout.Save(f.State); err != nil {
 		return fail(err.Error(), err)
 	}
 	f.Saved = true
 	detail := fmt.Sprintf("%s approved by %s", FileName(a), who)
+	if amend != nil {
+		detail += fmt.Sprintf(" (amendment %s)", amend.ID)
+	}
 	if erratum {
 		detail += " (erratum of a merged feature)"
 		for _, d := range f.Restamped {
@@ -385,8 +392,8 @@ func (f *Feature) checkErratum(a workflow.Artifact) error {
 	if len(removed) > 0 {
 		parts = append(parts, "removes "+strings.Join(removed, ", "))
 	}
-	return fmt.Errorf("%w: %s was merged into %s, and this version of %s %s. Keep the IDs (retire one with ~~ instead of deleting it) to approve the edit as an erratum, or describe the new behavior in a new feature with `depends_on: [%s]`",
-		ErrErratumIDs, f.Name, f.State.Merged.Into, FileName(a), strings.Join(parts, " and "), f.Name)
+	return fmt.Errorf("%w: %s was merged into %s, and this version of %s %s. Keep the IDs (retire one with ~~ instead of deleting it) to approve the edit as an erratum; to change the behavior, open an amendment (`sdd amend %s --title \"<change>\"`) or describe it in a new feature with `depends_on: [%s]`",
+		ErrErratumIDs, f.Name, f.State.Merged.Into, FileName(a), strings.Join(parts, " and "), f.Name, f.Name)
 }
 
 func diffIDs(before, now []string) (added, removed []string) {

@@ -101,3 +101,82 @@ func TestFixLane(t *testing.T) {
 	contains(t, mustRun(t, dir, ExitOK, "status", f), "F2  fix  dropped")
 	contains(t, mustRun(t, dir, ExitOK, "fix", "new", f, "AC-001", "--title", "Third"), "fix F3")
 }
+
+// TestAmendmentLane follows an amendment of a merged feature from `sdd amend`
+// to `sdd merge`: the spec delta (an added and a retired criterion), the
+// approvals that show and check it, the amendment's plan section, its own
+// worktree and branch, validation and the merge, after which its groups are
+// the feature's.
+func TestAmendmentLane(t *testing.T) {
+	dir, _, git := validatedProject(t)
+	f := sddtest.Feature
+	contains(t, mustRun(t, dir, ExitError, "amend", f, "--title", "Too early"), "only a merged feature can take a fix or an amendment")
+	mustRun(t, dir, ExitOK, "merge", f)
+
+	contains(t, mustRun(t, dir, ExitOK, "amend", f, "--title", "Timely confirmation"),
+		"opened amendment A1 of user-signup", "## Amendment A1", "then the user approves, in order: `sdd plan approve user-signup`")
+	contains(t, mustRun(t, dir, ExitError, "amend", f, "--title", "Another"), "already has a change in progress")
+	contains(t, mustRun(t, dir, ExitError, "fix", "new", f, "AC-001", "--title", "x"), "already has a change in progress", "amendment A1")
+	contains(t, mustRun(t, dir, ExitOK, "status", f), "validated · amendment A1 drafting", "A1  amendment  drafting  Timely confirmation")
+
+	// The delta: AC-003 retired, AC-004 added. Deleting an ID is still refused.
+	spec := func(name string) string {
+		b, _ := os.ReadFile(filepath.Join(dir, "specs", f, name))
+		return string(b)
+	}
+	functional := spec("functional.md")
+	writeSpec(t, dir, "functional.md", strings.Replace(functional, "- **AC-003:** Given a new account, when it is created, then a confirmation email is sent.", "", 1))
+	contains(t, mustRun(t, dir, ExitError, "spec", "approve", f, "--functional"), "AC-003")
+	writeSpec(t, dir, "functional.md", strings.Replace(functional,
+		"- **AC-003:** Given a new account, when it is created, then a confirmation email is sent.",
+		"- ~~AC-003~~ (removed)\n- **AC-004:** Given a new account, when it is created, then a confirmation email is sent within one minute.", 1))
+	contains(t, mustRun(t, dir, ExitOK, "spec", "approve", f, "--functional"),
+		"amendment A1 adds AC-004 and retires AC-003: the behavior of user-signup changes", "`sdd amend drop user-signup A1`")
+	contains(t, git("log", "-1", "--format=%s", "main"), "sdd(user-signup): approve the functional spec (amendment A1)")
+	writeSpec(t, dir, "technical.md", strings.Replace(spec("technical.md"), "| AC-003 | integration | internal/mail |", "| AC-004 | integration | internal/mail |", 1))
+	contains(t, mustRun(t, dir, ExitOK, "spec", "approve", f, "--technical"), "part of amendment A1")
+
+	// The plan: earlier groups may only drop the retired ID; the new groups go under the section.
+	plan := spec("plan.md")
+	plan = strings.Replace(plan, "- covers: [FR-002, AC-003]", "- covers: [FR-002]", 1)
+	writeSpec(t, dir, "plan.md", plan)
+	contains(t, mustRun(t, dir, ExitError, "plan", "approve", f), "amendment A1 has no groups yet", "AC-004 is added by amendment A1 but none of its tasks covers it")
+	plan = strings.Replace(plan, "- motivation: <!-- why the behavior changes, and why it is not a fix or a new feature -->",
+		"- motivation: users abandon signup when the mail is late.", 1) + `
+## G4: Timely confirmation
+- layer: integration
+- depends_on: [G3]
+- goal: Send the confirmation within a minute.
+
+### T4.1: Send at once
+- covers: [FR-002, AC-004]
+- retires: [AC-003]
+- files: [internal/mail/mail.go, internal/mail/mail_test.go]
+- done_when: the mail goes out synchronously
+- verify: TestConfirmQuickly
+`
+	writeSpec(t, dir, "plan.md", strings.Replace(plan, "- covers: [FR-001, AC-001]", "- covers: [FR-001]", 1))
+	contains(t, mustRun(t, dir, ExitError, "plan", "approve", f), "the groups approved before amendment A1 changed")
+	writeSpec(t, dir, "plan.md", plan)
+	contains(t, mustRun(t, dir, ExitOK, "plan", "approve", f), "amendment A1 is approved", "`sdd implement user-signup`")
+
+	// Its own worktree and branch, with only its groups.
+	mustRun(t, dir, ExitOK, "implement", f)
+	awt := filepath.Join(dir, ".sdd", "worktrees", f+"-A1")
+	contains(t, mustRun(t, dir, ExitOK, "task", "next", f), "Task T4.1: Send at once", "AC-004")
+	os.WriteFile(filepath.Join(awt, "internal/mail/mail.go"), []byte("package mail\n\n// sends at once\n"), 0o644)
+	os.WriteFile(filepath.Join(awt, "internal/mail/mail_test.go"), []byte("package mail\n// covers: AC-004\n"), 0o644)
+	mustRun(t, dir, ExitOK, "task", "done", f)
+	contains(t, mustRun(t, dir, ExitOK, "group", "verify", f), "G4 verified and committed", "feat(user-signup): G4 Timely confirmation")
+	contains(t, git("-C", awt, "log", "-1", "--format=%B"), "SDD-Group: G4", "SDD-Tasks: T4.1", "SDD-Amendment: A1")
+	contains(t, mustRun(t, dir, ExitOK, "approve", "G4"), "approved G4")
+	contains(t, mustRun(t, dir, ExitOK, "validate", f), "validation PASSED")
+	contains(t, mustRun(t, dir, ExitOK, "merge"), "merged sdd/user-signup-A1 into main")
+
+	// The feature now has four groups, and every check passes on the project.
+	out := mustRun(t, dir, ExitOK, "status", f)
+	contains(t, out, "G4   approved", "A1  amendment  merged")
+	mustRun(t, dir, ExitOK, "sync", "check", f)
+	contains(t, mustRun(t, dir, ExitOK, "trace", "user-signup/AC-004"), "G4 Timely confirmation", "internal/mail/mail_test.go")
+	contains(t, mustRun(t, dir, ExitOK, "validate", f), "validation PASSED")
+}

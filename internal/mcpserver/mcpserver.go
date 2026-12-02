@@ -21,7 +21,7 @@ import (
 const Name = "sdd"
 
 // Tools lists the tool names, in registration order.
-var Tools = []string{"status", "guide", "spec_new", "plan_new", "fix_new", "lint", "sync_check", "trace", "task_next", "task_done", "group_verify", "review_context", "adopt_context"}
+var Tools = []string{"status", "guide", "spec_new", "plan_new", "fix_new", "amend_open", "lint", "sync_check", "trace", "task_next", "task_done", "group_verify", "review_context", "adopt_context"}
 
 // Run serves the project over stdin/stdout until ctx is cancelled or the client disconnects.
 func Run(ctx context.Context, a *app.App) error {
@@ -86,6 +86,17 @@ func New(a *app.App) *mcp.Server {
 			return nil, nil, err
 		}
 		return text(fmt.Sprintf("created %s (fix %s, anchored to %s)\nNext: %s\n", c.File, c.ID, strings.Join(c.Anchors, ", "), c.Next), nil)
+	})
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "amend_open",
+		Description: "Open an amendment of a merged feature: a small change of behavior through its specs (new IDs, retired ones) and up to two plan groups under \"## Amendment A#\".",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in amendOpenArgs) (*mcp.CallToolResult, any, error) {
+		o, err := as(a, req).OpenAmendment(ctx, in.Feature, in.Title)
+		if err != nil {
+			return nil, nil, err
+		}
+		return text(fmt.Sprintf("opened amendment %s of %s\nNext: %s\n", o.ID, o.Feature, o.Next), nil)
 	})
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -187,6 +198,11 @@ type requiredFeatureArg struct {
 type guideArgs struct {
 	Topic   string `json:"topic" jsonschema:"workflow, functional, technical, plan, implement or adopt"`
 	Feature string `json:"feature,omitempty" jsonschema:"feature whose status to include"`
+}
+
+type amendOpenArgs struct {
+	Feature string `json:"feature" jsonschema:"feature name or title"`
+	Title   string `json:"title" jsonschema:"one line that names the change of behavior"`
 }
 
 type fixNewArgs struct {

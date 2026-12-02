@@ -8,10 +8,11 @@ To update: `go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`, then `sd
 
 ### Added
 - **Fixes after the merge** (M9, first lane; see `docs/design/M9.md`). `sdd fix new <feature> <AC-###>... --title "<defect>"` (MCP `fix_new`) opens fix `F#` of a merged or baseline feature, anchored to the approved criteria the code does not meet, and writes `specs/<feature>/fixes/F#.md`. `sdd fix approve <feature> F#` (human-only) approves it; then it runs like one more group on its own worktree and branch (`sdd/<feature>-F#`), with `sdd review F#`, `sdd approve F#`, `sdd revise F#`, `sdd validate` and `sdd merge`. `group_verify` also requires that a fix leaves `specs/` and `.sdd/` alone, adds a test with `covers:` for an anchor, and stays within `limits.fix_max_files` (5) and `limits.fix_max_lines` (150), tests excluded. The commit carries `SDD-Fix`; `sdd trace` lists it under the anchors and `sdd status` shows every fix. `sdd fix drop` (human-only) closes one without merging.
+- **Amendments after the merge** (M9, second lane). `sdd amend <feature> --title "<change>"` (MCP `amend_open`) opens amendment `A#` of a merged feature and appends `## Amendment A#` to its plan. While it is open, the specs may add IDs and retire others (`sdd spec approve` shows the delta), and the plan gains up to `limits.amend_max_groups` groups under that section; `sdd plan approve` checks that the earlier groups did not change and that the new IDs are covered. It then runs on its own worktree and branch (`sdd/<feature>-A#`) like a feature's groups, with `SDD-Amendment` in its commits; after `sdd merge` its groups are part of the feature. `sdd amend drop` (human-only) closes one without merging. New optional task field `retires: [AC-###]`.
 - New limits in `sdd.yaml`: `fix_max_files`, `fix_max_lines` and `amend_max_groups` (defaults 5, 150 and 2; a project without them uses the defaults).
 
 ### Changed
-- `sdd revise` on a merged feature suggests `sdd fix new` for a bug against an approved criterion.
+- `sdd revise` on a merged feature suggests `sdd fix new` for a bug against an approved criterion; an erratum that changes IDs suggests `sdd amend`.
 
 ### Upgrading a project
 - The guard hook (`sdd hook pre-tool-use`) already denies `sdd fix approve`, `sdd fix drop` and `sdd amend drop` to the agent. Projects set up before this version do not list them in their permission rules (`.claude/settings.json`, `.codex/rules/sdd.rules`); add them by hand if you want the second layer (`sdd init --agent <agent> --check` prints the snippets).

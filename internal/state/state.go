@@ -165,6 +165,12 @@ type Change struct {
 	OpenedAt time.Time          `json:"opened_at"`
 	// Dropped records `sdd fix|amend drop`: closed without merging.
 	Dropped *Stamp `json:"dropped,omitempty"`
+	// BaseIDs and BaseActive are the functional spec's IDs (all, and the
+	// active FR/NFR/AC) when an amendment was opened; Frozen describes the plan
+	// groups approved then, which the amendment must not change.
+	BaseIDs    []string `json:"base_ids,omitempty"`
+	BaseActive []string `json:"base_active,omitempty"`
+	Frozen     []string `json:"frozen,omitempty"`
 	Run
 }
 

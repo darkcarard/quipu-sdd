@@ -133,6 +133,22 @@ Rules **[lint]**:
 - Every task lists `covers`, `files`, `done_when` and `verify`.
 - Unit tests for a task live in the same group as the task.
 
+An **amendment** of a merged feature (see [WORKFLOW.md](WORKFLOW.md#amendments-after-the-merge)) adds its groups at the end, under its own section, numbered after the last group:
+
+```markdown
+## Amendment A1: <title>
+- motivation: <why the behavior changes, and why it is not a fix or a new feature>
+
+## G4: <group title>
+...
+### T4.1: <task title>
+- covers: [FR-002, AC-004]
+- retires: [AC-003]     # optional: retired IDs whose code or tests this task removes or rewrites
+...
+```
+
+Amendments are numbered `A1, A2, …` in order and need a motivation **[warn]**. Within an amendment, groups are ordered by layer on their own. Every ID in `retires` must be retired in the functional spec **[lint]**.
+
 ## Tests and Traceability
 
 Every test that verifies an acceptance criterion references it in a comment, so that `sdd trace`, `sdd sync check` and `sdd validate` can find it:

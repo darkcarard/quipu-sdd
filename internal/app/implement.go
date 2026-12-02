@@ -63,6 +63,8 @@ func attachChange(s *implement.Session) {
 	if c.Kind == state.Fix {
 		fx, _, _ := s.F.LoadFix(c.ID)
 		s.ChangePlan = implement.FixPlan(c, fx)
+	} else {
+		s.ChangePlan = s.F.AmendmentPlan(c.ID)
 	}
 }
 

@@ -733,9 +733,12 @@ func GroupVerify(ctx context.Context, s *Session) (Verified, error) {
 	spec.SortIDs(covers)
 	out.Subject = fmt.Sprintf("feat(%s): %s %s", f.Name, g.ID, pg.Title)
 	trailers := workspace.Trailers{Feature: f.Name, Group: g.ID, Tasks: tasks, Covers: covers, RunID: s.run().RunID}
-	if s.fixing() {
+	switch {
+	case s.fixing():
 		out.Subject = fmt.Sprintf("fix(%s): %s %s", f.Name, g.ID, pg.Title)
 		trailers = workspace.Trailers{Feature: f.Name, Fix: g.ID, Covers: covers, RunID: s.run().RunID}
+	case s.Change != nil:
+		trailers.Amendment = s.Change.ID
 	}
 	msg := workspace.CommitMessage(out.Subject, trailers)
 	sha, err := wt.Squash(ctx, g.BaseSHA, msg)

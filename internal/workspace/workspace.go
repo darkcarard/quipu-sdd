@@ -21,10 +21,12 @@ type Trailers struct {
 	Feature string
 	Group   string
 	Fix     string // a fix's ID: its commit has no group
-	Tasks   []string
-	Covers  []string
-	Review  string // the group whose review report the commit holds
-	RunID   string
+	// Amendment is the amendment a group belongs to.
+	Amendment string
+	Tasks     []string
+	Covers    []string
+	Review    string // the group whose review report the commit holds
+	RunID     string
 }
 
 // String formats the trailers block appended to a group commit message.
@@ -38,6 +40,7 @@ func (t Trailers) String() string {
 	line("SDD-Feature", t.Feature)
 	line("SDD-Group", t.Group)
 	line("SDD-Fix", t.Fix)
+	line("SDD-Amendment", t.Amendment)
 	line("SDD-Tasks", strings.Join(t.Tasks, ", "))
 	line("SDD-Covers", strings.Join(t.Covers, ", "))
 	line("SDD-Review", t.Review)

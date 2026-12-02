@@ -9,6 +9,41 @@ import (
 	"github.com/darkcarard/quipu-sdd/internal/feature"
 )
 
+const amendUsage = `sdd amend <feature> --title "<change>" | amend drop <feature> <A#> [--force]`
+
+// runAmend opens or drops an amendment of a merged feature (docs/design/M9.md).
+func (a *App) runAmend(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		return a.usageErr(amendUsage)
+	}
+	switch args[0] {
+	case "drop":
+		return a.runDrop(ctx, "amend", args[1:])
+	case "-h", "--help", "help":
+		fmt.Fprintln(a.Stdout, "usage: "+amendUsage)
+		return nil
+	}
+	fs := a.newFlagSet("amend")
+	title := fs.String("title", "", "one line that names the change of behavior (required)")
+	pos, err := parseArgs(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 || strings.TrimSpace(*title) == "" {
+		return a.usageErr(amendUsage)
+	}
+	p, err := a.open()
+	if err != nil {
+		return err
+	}
+	o, err := p.OpenAmendment(ctx, pos[0], *title)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(a.Stdout, "opened amendment %s of %s (its section is at the end of specs/%s/plan.md)\n\nNext: %s\n", o.ID, o.Feature, o.Feature, o.Next)
+	return nil
+}
+
 const fixUsage = `sdd fix new <feature> <AC-###>... --title "<defect>" | fix approve <feature> <F#> | fix drop <feature> <F#> [--force]`
 
 // runFix handles the fix lane of a merged (or baseline) feature (docs/design/M9.md).

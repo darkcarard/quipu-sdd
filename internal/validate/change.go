@@ -59,6 +59,11 @@ func ValidateChange(ctx context.Context, f *feature.Feature, c *state.Change, wh
 		return out, err
 	}
 	commitDs, err := checkChangeCommits(ctx, f, c, wt)
+	if err == nil && c.Kind == state.Amendment {
+		var testDs diag.List
+		testDs, err = checkAmendmentTests(ctx, f, c, wt)
+		commitDs = append(commitDs, testDs...)
+	}
 	if err != nil {
 		_, _ = jr.End(started, journal.Failed, journal.Event{Detail: err.Error()})
 		return out, err
@@ -130,6 +135,52 @@ func checkChangeCommits(ctx context.Context, f *feature.Feature, c *state.Change
 		if n != 1 {
 			ds = append(ds, diag.Diagnostic{Severity: diag.Error, File: where,
 				Message: fmt.Sprintf("%s has %d commits with %s: %s trailers; it is squashed into exactly one", g.ID, n, key, g.ID)})
+		}
+	}
+	return ds, nil
+}
+
+// checkAmendmentTests requires every AC the amendment's tasks cover to be
+// referenced by a test: unqualified in a file the amendment changed, or
+// qualified with the feature anywhere.
+func checkAmendmentTests(ctx context.Context, f *feature.Feature, c *state.Change, wt *workspace.Worktree) (diag.List, error) {
+	if len(c.Groups) == 0 || c.Groups[0].BaseSHA == "" {
+		return nil, nil
+	}
+	names, err := workspace.Git{Dir: wt.Dir}.Run(ctx, "diff", "--name-only", c.Groups[0].BaseSHA, "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	changed := map[string]bool{}
+	for _, n := range strings.Split(names, "\n") {
+		changed[n] = true
+	}
+	refs, err := ScanTests(ctx, wt.Dir)
+	if err != nil {
+		return nil, err
+	}
+	tested := map[string]bool{}
+	for _, r := range refs {
+		for _, id := range r.IDs {
+			q, plain, qualified := strings.Cut(id, "/")
+			switch {
+			case qualified && q == f.Name:
+				tested[plain] = true
+			case !qualified && changed[r.File]:
+				tested[id] = true
+			}
+		}
+	}
+	var ds diag.List
+	for _, g := range f.AmendmentPlan(c.ID).Groups {
+		for _, t := range g.Tasks {
+			for _, id := range t.Covers {
+				if strings.HasPrefix(id, "AC-") && !tested[id] {
+					ds = append(ds, diag.Diagnostic{Severity: diag.Error, File: "branch " + wt.Branch,
+						Message: fmt.Sprintf("%s (covered by %s) is not referenced by any test the amendment changed (`covers: %s`)", id, t.ID, id)})
+					tested[id] = true // report once
+				}
+			}
 		}
 	}
 	return ds, nil

@@ -270,7 +270,7 @@ Once merged, a feature's code is part of the project, so its specs can still be 
 
 ### Fixes after the merge
 
-A **fix** changes a merged feature's code so that it meets an acceptance criterion that is already approved, without touching the specs. It also applies to a baseline feature (a bug in adopted code against a baseline AC). A feature has at most one fix or amendment in progress; amendments (spec deltas) are not available yet (see [design/M9.md](design/M9.md)).
+A **fix** changes a merged feature's code so that it meets an acceptance criterion that is already approved, without touching the specs. It also applies to a baseline feature (a bug in adopted code against a baseline AC). A feature has at most one fix or amendment in progress (see [design/M9.md](design/M9.md)).
 
 | Command | Who | Purpose |
 |---|---|---|
@@ -286,6 +286,22 @@ Once approved, the fix runs like one more group, on its own worktree and branch 
 3. it changes at most `limits.fix_max_files` files (5) and `limits.fix_max_lines` lines (150), not counting files that contain a `covers:` reference.
 
 The commit is `fix(<feature>): F# <title>` with trailers `SDD-Feature`, `SDD-Fix`, `SDD-Covers` and `SDD-Run`. `sdd validate <feature>` then runs the integration command in the fix's worktree and every sync check, and writes `.sdd/features/<feature>/report-F#.md`; `sdd merge <feature>` merges `sdd/<feature>-F#` and removes its worktree. `sdd trace` lists the fix's commit under its anchors, and `sdd status` shows every fix with its phase (`drafting`, `approved`, `implementing`, `implemented`, `validated`, `merged` or `dropped`).
+
+### Amendments after the merge
+
+An **amendment** changes a merged feature's behavior through its own specs, so they stay the single source of truth: no second feature contradicting the first. It suits a small change (at most `limits.amend_max_groups` groups, 2 by default); a larger one is a new feature with `depends_on: [<feature>]`.
+
+| Command | Who | Purpose |
+|---|---|---|
+| `sdd amend <feature> --title "<change>"` | user or agent | Open amendment `A#`: it records the IDs and plan groups approved so far and appends `## Amendment A#: <title>` with a `- motivation:` line to `plan.md`; MCP `amend_open` |
+| `sdd amend drop <feature> A# [--force]` | **user** | Close it without merging (revert its spec edits with git) |
+
+While it is open, editing the specs is not an erratum:
+1. The functional spec may add IDs (the next free numbers) and retire IDs with `~~`, never delete or renumber them. `sdd spec approve <feature> --functional` shows the delta it approves (*amendment A1 adds AC-004 and retires AC-003: the behavior of user-signup changes*); that approval is the user's confirmation that this is an amendment.
+2. The technical spec maps the new IDs and is approved again (it went stale).
+3. The new groups go under the plan's `## Amendment A#` section, numbered after the last group, in the usual format; a task may list `retires: [AC-003]` for the retired IDs whose code or tests it removes or rewrites. `sdd plan approve <feature>` also requires that the groups approved before the amendment are unchanged (their tasks may only drop the retired IDs from `covers`), that the amendment has between one group and the limit, and that every ID it adds is covered by one of its tasks; a retired ID no task `retires` is a warning. That approval approves the amendment.
+
+Then it runs like a fix, with only its groups, on `.sdd/worktrees/<feature>-A#` and `sdd/<feature>-A#`: `sdd implement`, the agent's tasks, `sdd review G4`, `sdd approve G4`, `sdd validate` (which also requires every AC its tasks cover to be referenced by a test it changed) and `sdd merge`. Its commits carry `SDD-Amendment: A#` besides the usual group trailers. After the merge its groups are part of the feature: `sdd status`, `sdd trace`, `sync check` and `sdd validate` treat them like the original ones.
 
 Sync levels, each applied as soon as its artifacts exist:
 - **spec ↔ spec:** `functional_hash` matches, every FR, NFR and AC is mapped in the technical spec, every ID the technical spec references exists in the functional spec, and every `depends_on` feature exists.
@@ -339,6 +355,7 @@ sdd spec new [--technical|--baseline]|lint|approve
 sdd plan new <feature> | plan approve <feature> [--from-worktree]
 sdd implement | resume | clean <feature>
 sdd fix new <feature> <AC-###>... --title "<defect>" | fix approve|drop <feature> <F#>
+sdd amend <feature> --title "<change>" | amend drop <feature> <A#>
 sdd review | approve | revise [<group>|<fix>|<feature>]   ·   sdd merge [<feature>]
                                   (review: --diff | --no-open | --context)
 sdd task next|done <feature> · sdd group verify <feature>        (used by the agent)

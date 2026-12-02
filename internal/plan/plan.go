@@ -20,13 +20,25 @@ type Plan struct {
 	FunctionalHash string  `yaml:"functional_hash"`
 	TechnicalHash  string  `yaml:"technical_hash"`
 	Groups         []Group `yaml:"-"`
+	// Amendments are the "## Amendment A#: <title>" sections; the groups
+	// after each heading belong to it (Group.Amendment).
+	Amendments []Amendment `yaml:"-"`
 
 	lines []markdown.Line
+}
+
+// Amendment is an "## Amendment A#: <title>" section of a merged feature's plan.
+type Amendment struct {
+	ID         string // A1, A2, ...
+	Title      string
+	Motivation string
+	Line       int
 }
 
 // Group is a G# block, implemented and committed as one unit.
 type Group struct {
 	ID        string // G1, G2, ...
+	Amendment string // the amendment whose section holds the group ("" for the original plan)
 	Title     string
 	Line      int
 	Layer     string
@@ -43,6 +55,7 @@ type Task struct {
 	Title       string
 	Line        int
 	Covers      []string // FR/NFR/AC IDs
+	Retires     []string // IDs an amendment retires whose code or tests the task removes or rewrites
 	Files       []string
 	DoneWhen    string
 	Verify      string
@@ -59,6 +72,7 @@ var (
 
 var (
 	groupHeadRe = regexp.MustCompile(`^(G\d+)\s*[:.—–-]?\s*(.*)$`)
+	amendHeadRe = regexp.MustCompile(`^Amendment\s+(A\d+)\s*[:.—–-]?\s*(.*)$`)
 	taskHeadRe  = regexp.MustCompile(`^(T\d+\.\d+)\s*[:.—–-]?\s*(.*)$`)
 	fieldRe     = regexp.MustCompile(`^([A-Za-z][A-Za-z _-]*?)\s*:\s*(.*)$`)
 )
@@ -114,13 +128,25 @@ func Parse(content []byte) (*Plan, diag.List) {
 		ds.Errorf(doc.FrontmatterLine, "invalid frontmatter: %v", err)
 	}
 
+	amendment := ""
 	for _, s := range doc.Sections(2) {
+		if am := amendHeadRe.FindStringSubmatch(strings.TrimSpace(s.Title)); am != nil {
+			a := Amendment{ID: am[1], Title: strings.TrimSpace(am[2]), Line: s.Line}
+			for _, l := range s.Body {
+				if key, val, ok := field(l.Text); ok && key == "motivation" {
+					a.Motivation = val
+				}
+			}
+			p.Amendments = append(p.Amendments, a)
+			amendment = a.ID
+			continue
+		}
 		m := groupHeadRe.FindStringSubmatch(strings.TrimSpace(s.Title))
 		if m == nil {
 			ds.Warnf(s.Line, "section %q is not a group (expected \"## G#: <title>\")", s.Title)
 			continue
 		}
-		g := Group{ID: m[1], Title: strings.TrimSpace(m[2]), Line: s.Line, fields: map[string]int{}}
+		g := Group{ID: m[1], Amendment: amendment, Title: strings.TrimSpace(m[2]), Line: s.Line, fields: map[string]int{}}
 		pre, subs := markdown.SectionsIn(s.Body, 3)
 		for _, l := range pre {
 			key, val, ok := field(l.Text)
@@ -160,6 +186,8 @@ func parseTask(id, title string, s markdown.Section) Task {
 				switch key {
 				case "covers":
 					t.Covers = markdown.InlineList(val)
+				case "retires":
+					t.Retires = markdown.InlineList(val)
 				case "files":
 					t.Files = markdown.InlineList(val)
 				case "done_when":
@@ -178,7 +206,7 @@ func parseTask(id, title string, s markdown.Section) Task {
 
 func isTaskField(key string) bool {
 	switch key {
-	case "covers", "files", "done_when", "verify":
+	case "covers", "retires", "files", "done_when", "verify":
 		return true
 	}
 	return false

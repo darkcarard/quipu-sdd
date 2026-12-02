@@ -47,6 +47,40 @@ func (a *App) NewFix(ctx context.Context, arg string, anchors []string, title st
 	return out, err
 }
 
+// Opened is the result of OpenAmendment.
+type Opened struct {
+	Feature string `json:"feature"`
+	ID      string `json:"id"`
+	Next    string `json:"next"`
+}
+
+// OpenAmendment opens an amendment of a merged feature and appends its
+// section to the plan.
+func (a *App) OpenAmendment(ctx context.Context, arg, title string) (Opened, error) {
+	name, err := a.Resolve(arg)
+	if err != nil {
+		return Opened{}, err
+	}
+	who, err := a.identity(ctx)
+	if err != nil {
+		return Opened{}, err
+	}
+	var out Opened
+	err = a.withLock(name, func() error {
+		f, err := feature.Load(a.Layout, a.Config, name)
+		if err != nil {
+			return err
+		}
+		c, err := f.OpenAmendment(title, who, a.now())
+		if err != nil {
+			return err
+		}
+		out = Opened{Feature: name, ID: c.ID, Next: f.Next()}
+		return nil
+	})
+	return out, err
+}
+
 // FixApproved is the result of ApproveFix.
 type FixApproved struct {
 	Feature         string

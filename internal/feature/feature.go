@@ -255,6 +255,7 @@ func (f *Feature) Lint(a workflow.Artifact) diag.List {
 		if f.Technical != nil {
 			more = append(more, plan.CheckLayers(f.Plan, f.Technical.Architecture)...)
 		}
+		more = append(more, f.lintAmendment()...)
 	}
 	return append(ds, more.InFile(file.Rel)...)
 }
@@ -551,6 +552,7 @@ func (f *Feature) changeNext(c *state.Change) string {
 		if c.Kind == state.Fix {
 			return fmt.Sprintf("review %s, then the user approves the fix with `sdd fix approve %s %s`", FixRel(n, c.ID), n, c.ID)
 		}
+		return f.amendmentNext(c)
 	case workflow.ChangeApproved:
 		return fmt.Sprintf("start %s with `sdd implement %s` (creates the worktree and branch sdd/%s-%s), then %s", c.ID, n, n, c.ID, Skill("sdd-implement", n))
 	case workflow.Implementing:

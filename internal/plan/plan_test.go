@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -121,5 +122,56 @@ func TestCheckLayers(t *testing.T) {
 	}
 	if ds := CheckLayers(p, ""); ds != nil {
 		t.Errorf("no Architecture text means no check: %v", ds)
+	}
+}
+
+func TestAmendmentSections(t *testing.T) {
+	p, ds := Parse([]byte(`---
+id: demo
+---
+
+## G1: Base
+- layer: service
+- depends_on: []
+- goal: base
+
+### T1.1: Base
+- covers: [FR-001]
+- files: [a.go]
+- done_when: x
+- verify: y
+
+## Amendment A1: Defaults
+- motivation: users asked for them
+
+## G2: Defaults
+- layer: domain
+- depends_on: [G1]
+- goal: defaults
+
+### T2.1: Defaults
+- covers: [AC-004]
+- retires: [AC-002]
+- files: [b.go]
+- done_when: x
+- verify: y
+
+## Amendment A3: Out of order
+`))
+	if len(ds) != 0 {
+		t.Fatalf("parse: %v", ds)
+	}
+	if len(p.Amendments) != 2 || p.Amendments[0].ID != "A1" || p.Amendments[0].Title != "Defaults" || p.Amendments[0].Motivation != "users asked for them" {
+		t.Fatalf("amendments = %+v", p.Amendments)
+	}
+	if p.Groups[0].Amendment != "" || p.Groups[1].Amendment != "A1" || strings.Join(p.Groups[1].Tasks[0].Retires, ",") != "AC-002" {
+		t.Fatalf("groups = %+v", p.Groups)
+	}
+	out := fmt.Sprint(Validate(p, Options{Feature: "demo"}))
+	if strings.Contains(out, "returns to layer") {
+		t.Errorf("an amendment orders its own groups by layer:\n%s", out)
+	}
+	if !strings.Contains(out, "amendment A3 is out of sequence: expected A2") || !strings.Contains(out, "A3 has no motivation") {
+		t.Errorf("validate:\n%s", out)
 	}
 }

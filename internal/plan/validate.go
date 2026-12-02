@@ -37,10 +37,21 @@ func Validate(p *Plan, opts Options) diag.List {
 		ds.Warnf(0, "the plan has %d groups; keep features to roughly %d–%d groups and split larger work", n, MinGroups, MaxGroups)
 	}
 
+	for i, a := range p.Amendments {
+		if want := fmt.Sprintf("A%d", i+1); a.ID != want {
+			ds.Errorf(a.Line, "amendment %s is out of sequence: expected %s", a.ID, want)
+		}
+		if strings.TrimSpace(a.Motivation) == "" {
+			ds.Warnf(a.Line, "%s has no motivation (\"- motivation: <why the behavior changes>\")", a.ID)
+		}
+	}
 	seenGroups := map[string]int{}
 	seenTasks := map[string]int{}
 	var layers []string
 	for gi, g := range p.Groups {
+		if gi > 0 && g.Amendment != p.Groups[gi-1].Amendment {
+			layers = nil // an amendment orders its own groups by layer
+		}
 		want := fmt.Sprintf("G%d", gi+1)
 		if prev, dup := seenGroups[g.ID]; dup {
 			ds.Errorf(g.Line, "%s is defined twice (first at line %d)", g.ID, prev)
@@ -97,12 +108,21 @@ func Validate(p *Plan, opts Options) diag.List {
 }
 
 // CheckCoverage runs the spec↔plan checks: every task covers only IDs defined
-// and active in the functional spec, and every active FR and AC is covered by
-// at least one task (an uncovered NFR is a warning).
+// and active in the functional spec (and retires only retired ones), and
+// every active FR and AC is covered by at least one task (an uncovered NFR is
+// a warning).
 func CheckCoverage(p *Plan, f *spec.Functional) diag.List {
 	var ds diag.List
 	for _, g := range p.Groups {
 		for _, t := range g.Tasks {
+			for _, id := range t.Retires {
+				switch d, ok := f.Lookup(id); {
+				case !ok:
+					ds.Errorf(t.fields["retires"], "%s retires %s, which is not defined in functional.md", t.ID, id)
+				case !d.Retired:
+					ds.Errorf(t.fields["retires"], "%s retires %s, which is not retired in functional.md (strike it through: ~~%s~~)", t.ID, id, id)
+				}
+			}
 			for _, id := range t.Covers {
 				if !spec.ValidID(id) || spec.KindOf(id) == spec.KindADR {
 					continue // reported by Validate

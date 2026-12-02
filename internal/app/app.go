@@ -508,6 +508,8 @@ type Approved struct {
 	// erratum; Restamped names the derived files kept approved with new hashes.
 	Erratum   bool
 	Restamped []string
+	// Amendment describes what an approval of an open amendment approves.
+	Amendment string
 }
 
 // ErrBlocked is returned (with the diagnostics) when lint or sync errors block an approval.
@@ -563,6 +565,17 @@ func (a *App) ApproveWith(ctx context.Context, arg string, art workflow.Artifact
 		appr := f.State.Approvals[art]
 		out.Hash, out.By, out.Phase, out.Next = appr.Hash, appr.By, string(f.Phase), f.Next()
 		out.Erratum = f.Merged()
+		if c := f.Amending(); c != nil {
+			out.Erratum = false
+			switch {
+			case c.Phase == workflow.ChangeApproved:
+				out.Amendment = fmt.Sprintf("amendment %s is approved: %s", c.ID, f.DeltaText())
+			case art == workflow.Functional:
+				out.Amendment = f.DeltaText()
+			default:
+				out.Amendment = fmt.Sprintf("part of amendment %s", c.ID)
+			}
+		}
 		for _, r := range f.Restamped {
 			out.Restamped = append(out.Restamped, feature.FileName(r))
 		}
@@ -572,6 +585,9 @@ func (a *App) ApproveWith(ctx context.Context, arg string, art workflow.Artifact
 		}
 		if out.Erratum {
 			what = "an erratum to " + what
+		}
+		if c := f.Amending(); c != nil {
+			what += " (amendment " + c.ID + ")"
 		}
 		out.Commit, out.CommitNote = a.commitRecords(ctx, name, fmt.Sprintf("sdd(%s): approve %s", name, what))
 		return nil

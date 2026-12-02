@@ -219,6 +219,9 @@ func (a *App) approve(ctx context.Context, arg string, art workflow.Artifact, op
 		}
 		fmt.Fprintln(a.Stdout)
 	}
+	if r.Amendment != "" {
+		fmt.Fprintln(a.Stdout, r.Amendment)
+	}
 	fmt.Fprint(a.Stdout, app.FormatRecords(r.Commit, r.CommitNote))
 	fmt.Fprintf(a.Stdout, "phase:   %s\n\nNext: %s\n", r.Phase, r.Next)
 	return nil
