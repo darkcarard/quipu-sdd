@@ -264,7 +264,7 @@ func (a *App) runInit(_ context.Context, args []string) error {
 		}
 		fmt.Fprintln(a.Stdout, "Everything is in place.")
 		if slices.Contains(chosen, "claude") {
-			fmt.Fprintln(a.Stdout, "Each person installs the Quipu plugin once: "+agents.PluginInstall)
+			fmt.Fprintln(a.Stdout, "Each person installs the Quipu plugin once: "+agents.MarketplaceAdd+" (once per machine), then "+agents.PluginInstall)
 		}
 		return nil
 	}
@@ -307,6 +307,7 @@ func (a *App) runInit(_ context.Context, args []string) error {
 // agentReady is what to do once an agent's files are installed.
 var agentReady = map[string]string{
 	"claude": "Claude Code is set up. Each person on the project installs the Quipu plugin once:\n" +
+		"  " + agents.MarketplaceAdd + "   # once per machine\n" +
 		"  " + agents.PluginInstall + "\n" +
 		"then restarts Claude Code here and starts with /sdd spec <feature or description> (/sdd help lists the rest).",
 	"codex": "Codex is set up (experimental: Codex support is frozen at v0.6). Trust this project when Codex asks (it loads .codex/ only in trusted projects),\n" +

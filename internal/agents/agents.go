@@ -118,6 +118,8 @@ const (
 	Marketplace   = "quipu-sdd"
 	PluginID      = "quipu@" + Marketplace
 	PluginInstall = "claude plugin install " + PluginID + " --scope project"
+	// MarketplaceAdd registers the marketplace on a machine (once per person).
+	MarketplaceAdd = "claude plugin marketplace add darkcarard/quipu-sdd"
 	// PluginTools matches the tools of the plugin's sdd MCP server.
 	PluginTools = "mcp__plugin_quipu_sdd__*"
 )

@@ -382,10 +382,11 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; color: var(--mute
       <div class="card">
         <span class="stepno">C · per person</span>
         <h3>Install the plugin</h3>
-        <div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">$ </span>claude plugin install quipu@quipu-sdd --scope project
+        <div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">$ </span>claude plugin marketplace add darkcarard/quipu-sdd
+<span class="p">$ </span>claude plugin install quipu@quipu-sdd --scope project
 <span class="p">$ </span>claude
 <span class="p">&gt; </span>/sdd help</pre></div>
-        <p>The plugin brings the <code>/sdd</code> command, the <code>sdd</code> MCP server, the reviewer subagent and the hooks. <code>/sdd help</code> lists the subcommands. Upgrading from v0.6? <code>sdd init --check</code> lists the old <code>/sdd-*</code> files the plugin replaces, for you to delete.</p>
+        <p>The plugin brings the <code>/sdd</code> command, the <code>sdd</code> MCP server, the reviewer subagent and the hooks. <code>/sdd help</code> lists the subcommands. The first line is needed once per machine. Upgrading from v0.6? <code>sdd init --check</code> lists the old <code>/sdd-*</code> files the plugin replaces, for you to delete.</p>
       </div>
     </div>
   </section>
