@@ -59,12 +59,17 @@ type promptReply struct {
 // untouched) and its parsed form.
 func typePrompt(t *testing.T, dir, prompt string) (string, promptReply) {
 	t.Helper()
+	return typePromptAs(t, dir, prompt, func(context.Context) (feature.Identity, error) {
+		return feature.Identity{Name: "Ada", Email: "ada@example.com"}, nil
+	})
+}
+
+// typePromptAs is typePrompt with identity; nil reads it from git config.
+func typePromptAs(t *testing.T, dir, prompt string, identity func(context.Context) (feature.Identity, error)) (string, promptReply) {
+	t.Helper()
 	in, _ := json.Marshal(map[string]string{"prompt": prompt, "cwd": dir, "hook_event_name": "UserPromptSubmit"})
 	var out, errOut bytes.Buffer
-	a := &App{Dir: t.TempDir(), Stdin: bytes.NewReader(in), Stdout: &out, Stderr: &errOut,
-		Identity: func(context.Context) (feature.Identity, error) {
-			return feature.Identity{Name: "Ada", Email: "ada@example.com"}, nil
-		},
+	a := &App{Dir: t.TempDir(), Stdin: bytes.NewReader(in), Stdout: &out, Stderr: &errOut, Identity: identity,
 		Now: func() time.Time { return time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC) },
 	}
 	if code := a.Run(context.Background(), []string{"hook", "user-prompt-submit"}); code != ExitOK {
@@ -266,5 +271,21 @@ func TestLeadPutsNextFirst(t *testing.T) {
 		if got := lead("✔ A", c.body); got != c.want {
 			t.Errorf("lead(%q) = %q, want %q", c.body, got, c.want)
 		}
+	}
+}
+
+// TestPromptFromARemovedWorktree: the session's directory can be a worktree
+// that an earlier action removed; the hook then works from its parent.
+func TestPromptFromARemovedWorktree(t *testing.T) {
+	dir, _ := quickProject(t)
+	mustRun(t, dir, ExitOK, "quick", "new", "Gone")
+	gone := filepath.Join(dir, ".sdd", "worktrees", "quick-Q1", "internal")
+	_, r := typePromptAs(t, gone, "/sdd drop Q1", nil)
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Dropped quick change Q1") {
+		t.Fatalf("drop: %+v", r)
+	}
+	_, r = typePromptAs(t, gone, "/sdd drop Q1", nil)
+	if !strings.HasPrefix(r.Reason, "✘") || strings.Contains(r.Reason, "git config") {
+		t.Fatalf("second drop: %+v", r)
 	}
 }

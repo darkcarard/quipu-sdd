@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
@@ -86,6 +88,7 @@ func (a *App) runUserPromptSubmit(ctx context.Context, input []byte) []byte {
 	if dir == "" {
 		dir = a.Dir
 	}
+	dir = existing(dir)
 	sub := &App{Dir: dir, Now: a.Now, DiffEnv: a.DiffEnv}
 	sub.Identity = func(ctx context.Context) (feature.Identity, error) {
 		var id feature.Identity
@@ -556,4 +559,17 @@ func readHookInput(r io.Reader) ([]byte, error) {
 		return nil, nil
 	}
 	return io.ReadAll(io.LimitReader(r, 1<<20))
+}
+
+// existing returns dir, or its nearest parent that still exists: the
+// session's directory may be a worktree that an approval or a drop removed.
+func existing(dir string) string {
+	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
+		if info, err := os.Stat(d); err == nil && info.IsDir() {
+			return d
+		}
+		if d == filepath.Dir(d) {
+			return dir
+		}
+	}
 }
