@@ -309,7 +309,7 @@ var agentReady = map[string]string{
 		"review and trust the sdd hook with /hooks, then start with $sdd-spec <feature or description>.",
 	"antigravity": "Antigravity is set up (experimental: Antigravity support is frozen at v0.6). Trust this folder when agy asks and check the sdd server with /mcp;\n" +
 		"then start with /sdd-spec <feature or description>.",
-	"generic": "AGENTS.md explains the workflow to your agent. Register `sdd mcp` (stdio) as an MCP server if your agent supports it.",
+	"generic": "AGENTS.md explains the workflow to your agent (experimental: frozen at v0.6). Register `sdd mcp` (stdio) as an MCP server if your agent supports it.",
 }
 
 // report prints install results and returns whether anything needs attention.

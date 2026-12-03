@@ -1,6 +1,8 @@
 # SDD Workflow
 
-Every unit of work is a **feature**. Each feature lives in `specs/<feature>/` (artifacts) and `.sdd/features/<feature>/` (state and audit). A feature moves through four phases, and a human approval gate separates each one from the next.
+Every unit of work is a **feature**. Each feature lives in `specs/<feature>/` (artifacts) and `.sdd/features/<feature>/` (state and audit), on its own branch `sdd/<feature>` until it is merged. A feature moves through four phases, and a human approval gate separates each one from the next. Small changes that no spec describes take the [quick lane](#quick-changes) instead.
+
+You drive everything from Claude Code with `/sdd <subcommand>`. The command tables below give, for each step, what you type there and, in the purpose, the `sdd` command it runs, which also works in a terminal.
 
 ```text
  Phase 1: Specify            Phase 2: Plan        Phase 3: Implement             Phase 4: Validate
@@ -11,46 +13,27 @@ Every unit of work is a **feature**. Each feature lives in `specs/<feature>/` (a
 │   ✔ approve technical  │  │   plan       │  │                              │  │                  │
 └────────────────────────┘  └──────────────┘  └──────────────────────────────┘  └──────────────────┘
           ▲                         ▲                         ▲
-          └───────── sdd sync check / sdd trace / sdd status (available at every phase) ─────────┘
+          └──────── /sdd status / /sdd trace / sdd sync check (available at every phase) ─────────┘
 ```
 
 ## Who Does What
 
-The LLM work is done by the **host agent** the user already runs (Claude Code, Codex CLI, Antigravity CLI or any agent that reads `AGENTS.md`; see [BRIEF.md](BRIEF.md)). `sdd` never calls a model. The split is the same in every phase:
+The LLM work is done by Claude Code, under the user's subscription (see [BRIEF.md](BRIEF.md)). `sdd` never calls a model. The split is the same in every phase:
 
 | Role | Does | Through |
 |---|---|---|
-| **Agent** | Interviews the user, drafts and edits specs and the plan, implements tasks, fixes failures | The `sdd` MCP server (or the CLI from its shell) and the installed `sdd-*` skills |
+| **Agent** | Interviews the user, drafts and edits specs and the plan, implements tasks, fixes failures | The `sdd` MCP server (or the CLI from its shell), following the steps `sdd guide sdd-<subcommand>` gives it |
 | **`sdd`** | Creates artifacts from templates, lints, checks sync and coverage, hands each task to the agent, verifies, commits, journals | Its own code, deterministically |
-| **User** | Answers the agent, approves specs and the plan, reviews each group | The `sdd` CLI in their terminal (in Claude Code, `! sdd …` also works) |
+| **User** | Answers the agent, approves specs and the plan, reviews each group, merges | `/sdd approve …` and the other human actions typed in Claude Code, which Quipu's prompt hook carries out; or the `sdd` CLI in a terminal |
 
-Approval and review commands are human-only: they are not exposed as MCP tools, and the files installed by `sdd init --agent` deny them to the agent (see below).
+Approval and review commands are human-only: they are not exposed as MCP tools, and the project's settings deny them to the agent (see below).
 
-### Agent setup
+### Setup
 
 **`sdd init` never modifies a file that already exists.** It creates the files that are missing; for each one that exists, it leaves it untouched and prints the snippet to add by hand (and `sdd init --check` reports what is still missing). Its own ephemeral paths are ignored through `.sdd/.gitignore`, so the project's `.gitignore` is not touched either.
 
-`--agent` takes one agent or a comma-separated list (`sdd init --agent codex,antigravity`); files that agents share, such as `AGENTS.md` and `.agents/skills/`, are written once.
-
-| | Claude Code | Codex CLI | Antigravity CLI (`agy`) | Other agents |
-|---|---|---|---|---|
-| `sdd init` | `--agent claude` | `--agent codex` | `--agent antigravity` | `--agent generic` |
-| MCP server | the Quipu plugin | `.codex/config.toml` | `.agents/mcp_config.json` | register `sdd mcp` (stdio) yourself |
-| Skills | the plugin's `/sdd <subcommand>` | `.agents/skills/`, run as `$sdd-spec` | `.agents/skills/`, run as `/sdd-spec` | — |
-| Instructions | sent by the MCP server | `AGENTS.md` and the MCP server | `AGENTS.md` and the MCP server | `AGENTS.md` |
-| Guard hook (`sdd hook pre-tool-use`) | `.claude/settings.json` | `.codex/hooks.json` | `.agents/hooks.json` | — |
-| Command rules | `deny` in `.claude/settings.json` | `forbidden` in `.codex/rules/sdd.rules` | none at project level | — |
-| You run `sdd` commands | `/sdd approve …` in Claude Code, or in your terminal | in your terminal | in your terminal | in your terminal |
-| Verified in a real session | yes | not yet | not yet | — |
-
-The skills come from one source, so every agent gets the same instructions; only the way they receive their arguments differs. The MCP server also sends the workflow rules to the agent when it connects.
-
-**The guard hook.** Each agent runs `sdd hook pre-tool-use` before every shell command it issues. The hook denies any command that contains a human-only `sdd` command anywhere (`bash -c`, `env`, `xargs`, `$(…)`, a path to the binary, or an argument list such as `['sdd', 'approve']` in a script), and answers in the agent's own format. Text in a heredoc that only stores it (`cat >> notes.md <<'EOF'`, a commit message through `git commit -F -` or `$(cat <<'EOF' …)`) may mention those commands, unless the command line also names a shell or interpreter (`bash`, `sh`, `eval`, `source`, `xargs`, `python`, …) or pipes the heredoc on. A Python or Node script fed by a heredoc (`python3 - <<'EOF'`) may also mention them when it has no way to start processes (no `subprocess`, `os.system`, `child_process`, `eval`, dynamic imports…): such a script only computes and edits files. `sdd <command> --help` (or `-h`) is allowed, since it only prints the usage; Claude Code's deny rules still refuse it, as they match the command's prefix. Hooks run on the agent's tool calls only, never on the commands you type, which is what tells you apart from the agent: `sdd` cannot do it by itself (inside Claude Code, your `!` commands and the agent's share the same environment and neither has a terminal). The command rules are a second layer that matches the command as typed, so a wrapper such as `bash -c "sdd approve G2"` gets past them. Together they guard against mistakes and well-meant shortcuts, not against an agent set on getting around them (it could edit `state.json`); the approvals' git identity and the journal record who approved.
-
-#### Claude Code
-
 Claude Code gets Quipu as a plugin, `quipu`, published by this repository's marketplace (`quipu-sdd`, `.claude-plugin/marketplace.json`; the plugin's files are under `plugin/`). It brings:
-- the `/sdd` skill (also `/quipu:sdd`): `/sdd <subcommand> [args]` for everything, agent work and your own actions (`/sdd spec`, `/sdd plan`, `/sdd implement`, `/sdd approve G2`, …; `/sdd help` lists them). The skill is small: for each piece of agent work it asks `sdd guide sdd-<subcommand>` for the steps;
+- the `/sdd` skill (also `/quipu:sdd`): `/sdd <subcommand> [args]` for everything, agent work and your own actions (`/sdd help` lists them; see [Subcommands](#subcommands)). The skill is small: for each piece of agent work it asks `sdd guide sdd-<subcommand>` for the steps;
 - the `sdd` MCP server (`sdd mcp`; its tools are `mcp__plugin_quipu_sdd__*`);
 - the `sdd-reviewer` subagent that `/sdd expert-review` launches (see [Expert review of a group](#expert-review-of-a-group));
 - a `UserPromptSubmit` hook (`sdd hook user-prompt-submit`): when your prompt **starts** with `/sdd approve`, `revise`, `review`, `merge`, `resume`, `clean` or `drop`, `sdd` carries it out as you, outside the model, and shows the result (its first line is `✔ …` or `✘ …`; Claude Code frames it as "blocked by hook"). No model turn is spent. `revise`, and approving a group when more groups remain, also pass the result to the agent, which continues. The journal records these actions with `via: prompt`;
@@ -66,43 +49,26 @@ claude plugin install quipu@quipu-sdd --scope project
 
 Projects set up by sdd v0.6 have `.claude/skills/sdd-*/`, `.claude/agents/sdd-reviewer.md` and an `sdd` server in `.mcp.json`; the plugin replaces them, and `sdd init --agent claude` (or `--check`) lists them as `obsolete` for you to delete.
 
-#### Codex CLI
+**The guard hook.** Claude Code runs `sdd hook pre-tool-use` before every shell command the agent issues. The hook denies any command that contains a human-only `sdd` command anywhere (`bash -c`, `env`, `xargs`, `$(…)`, a path to the binary, or an argument list such as `['sdd', 'approve']` in a script). Text in a heredoc that only stores it (`cat >> notes.md <<'EOF'`, a commit message through `git commit -F -` or `$(cat <<'EOF' …)`) may mention those commands, unless the command line also names a shell or interpreter (`bash`, `sh`, `eval`, `source`, `xargs`, `python`, …) or pipes the heredoc on. A Python or Node script fed by a heredoc (`python3 - <<'EOF'`) may also mention them when it has no way to start processes (no `subprocess`, `os.system`, `child_process`, `eval`, dynamic imports…): such a script only computes and edits files. `sdd <command> --help` (or `-h`) is allowed, since it only prints the usage; Claude Code's deny rules still refuse it, as they match the command's prefix. Hooks run on the agent's tool calls only; what you type at the prompt goes through the `UserPromptSubmit` hook instead, which is what tells you apart from the agent. The deny rules are a second layer that matches the command as typed, so a wrapper such as `bash -c "sdd approve G2"` gets past them. Together they guard against mistakes and well-meant shortcuts, not against an agent set on getting around them (it could edit `state.json`); the approvals' git identity and the journal record who approved.
 
-`sdd init --agent codex` installs:
-- `.codex/config.toml`: the `sdd` MCP server (`[mcp_servers.sdd]`), with its tools auto-approved (`default_tools_approval_mode = "auto"`; none of them approves anything).
-- `.agents/skills/sdd-*/SKILL.md`: the skills, run as `$sdd-spec <feature>` (or picked by Codex from their description).
-- `AGENTS.md`: the workflow, which Codex reads before any work.
-- `.codex/hooks.json`: the guard hook on `Bash` (the same format as Claude Code's).
-- `.codex/rules/sdd.rules`: `prefix_rule`s with `decision = "forbidden"` for the human-only commands.
+### Subcommands
 
-Codex loads `.codex/` only in trusted projects: trust the project when Codex asks, then review and trust the hook with `/hooks` (Codex skips a hook until its exact definition is trusted). Run the `sdd` commands in your own terminal.
-
-#### Antigravity CLI
-
-`sdd init --agent antigravity` installs:
-- `.agents/mcp_config.json`: the `sdd` MCP server. Check it with `/mcp`.
-- `.agents/skills/sdd-*/SKILL.md`: the skills, run as `/sdd-spec <feature>` (run `/skills reload` if `agy` was already open).
-- `AGENTS.md`: the workflow, which `agy` reads from the workspace.
-- `.agents/hooks.json`: the guard hook on `run_command`.
-
-Antigravity only reads command permission lists from your global settings, which `sdd init` does not touch, so the hook is the only project-level guard. If you want a second layer, add `"deny": ["command(sdd approve)", "command(sdd revise)", "command(sdd resume)", "command(sdd clean)", "command(sdd merge)", "command(sdd spec approve)", "command(sdd plan approve)"]` under `permissions` in `~/.gemini/antigravity-cli/settings.json`. `agy` has no shell mode: run the `sdd` commands in your own terminal.
-
-#### Other agents
-
-`sdd init --agent generic` writes an `AGENTS.md` that explains the workflow and lists the CLI commands. Register `sdd mcp` (stdio) as an MCP server if your agent supports it. There is no guard hook: rely on your agent's own permission settings to keep the human-only commands away from it. Gemini CLI reads `AGENTS.md` once it is listed in `context.fileName` in `.gemini/settings.json`.
-
-| Skill | Starts | Available |
+| You type | Kind | What happens |
 |---|---|---|
-| `sdd-spec <feature or "Free text">` | Drafting the functional spec (creates the feature if needed) | M3 |
-| `sdd-tech <feature>` | Drafting the technical spec | M3 |
-| `sdd-plan <feature>` | Drafting the plan | M4 |
-| `sdd-implement <feature>` | Implementing tasks until the current group is ready for review | M5 |
-| `sdd-review [<group>]` | An expert review of the group under review, before you approve it | M8 |
-| `sdd-deep-review <feature>` | A semantic review of the code against the acceptance criteria | M6 |
-| `sdd-adopt [area]` | Documenting an existing project as baseline specs (see [Adopting an existing project](#adopting-an-existing-project-brownfield)) | M7 |
-| `sdd-change <feature> <request>` | Fixing or changing a merged or baseline feature: classifies the request (fix, amendment, new feature, erratum) and drafts the fix record or the amendment (see [Fixes after the merge](#fixes-after-the-merge)) | M9 |
-
-This document writes them as `/sdd-spec`; in Codex they are `$sdd-spec`. Re-running `sdd init --agent <name>` after upgrading `sdd` adds the files of new milestones; existing ones are left as they are.
+| `/sdd do <request>` | agent work | The agent proposes a route for the request (quick change, fix, amendment, feature, erratum) and follows it once you agree |
+| `/sdd quick <request>` | agent work | A [quick change](#quick-changes) |
+| `/sdd spec <feature or description>` | agent work | Drafting the functional spec (creates the feature and its branch if needed) |
+| `/sdd tech <feature>` · `/sdd plan <feature>` | agent work | Drafting the technical spec · the plan |
+| `/sdd implement <feature>` | agent work | Implementing tasks until the current group is ready for review (it starts the implementation if needed) |
+| `/sdd expert-review [<group>]` | agent work | An expert review of the group under review, before you approve it |
+| `/sdd validate <feature>` · `/sdd deep-review <feature>` | agent work | Validation · a semantic review of the code against the acceptance criteria |
+| `/sdd change <feature> <request>` | agent work | Fixing or changing a merged or baseline feature (see [Fixes after the merge](#fixes-after-the-merge)) |
+| `/sdd adopt [area]` | agent work | Documenting an existing project as baseline specs (see [Adopting an existing project](#adopting-an-existing-project-brownfield)) |
+| `/sdd status [<feature>\|<Q#>]` · `/sdd trace <ID>` | agent work | Shows the status or the trace |
+| `/sdd approve [spec\|tech\|plan <feature> \| <G#\|F#\|Q#> \| <feature>]` | human action | Approves what you name; with nothing, the only thing waiting for approval |
+| `/sdd revise [<G#\|Q#> \| <feature>] <what to change>` | human action | Sends a group or quick change back to the agent, which continues |
+| `/sdd review [<G#\|Q#>]` · `/sdd merge [<feature>]` | human action | Opens the changes in your editor · merges a validated feature |
+| `/sdd resume <feature>` · `/sdd clean <feature>` · `/sdd drop <F#\|A#\|Q#>` | human action | Repairs after an interruption · removes a merged feature's worktree · closes a fix, amendment or quick change without merging |
 
 ### MCP tools
 
@@ -121,7 +87,7 @@ This document writes them as `/sdd-spec`; in Codex they are `$sdd-spec`. Re-runn
 | `task_done` | Verify the current task and checkpoint it | `sdd task done` |
 | `group_verify` | Verify the whole group and squash it into one commit | `sdd group verify` |
 | `review_context` | With a group (or no arguments): the brief for an expert review of that group. With only a feature: specs, plan, commits and test references for a deep review | `sdd review [<group>\|<feature>] --context` |
-| `adopt_context` | An inventory of an existing project for `/sdd-adopt` | `sdd adopt --context` |
+| `adopt_context` | An inventory of an existing project for `/sdd adopt` | `sdd adopt --context` |
 | `fix_new` | Open a fix of a merged or baseline feature and write its record | `sdd fix new` |
 | `amend_open` | Open an amendment of a merged feature | `sdd amend` |
 | `quick_new` | Open a quick change (`Q#`) on its own worktree; `group_verify`, `status` and `trace` take its `Q#` | `sdd quick new` |
@@ -133,9 +99,9 @@ The feature state is stored in `.sdd/features/<feature>/state.json`:
 | State | Meaning | Leaves via |
 |---|---|---|
 | `functional-drafting` | Functional spec being written with the agent | `sdd spec approve --functional` |
-| `functional-approved` | Functional spec frozen at a hash | technical spec created (`/sdd-tech` or `sdd spec new --technical`) |
+| `functional-approved` | Functional spec frozen at a hash | technical spec created (`/sdd tech` or `sdd spec new --technical`) |
 | `technical-drafting` | Technical spec being written | `sdd spec approve --technical` |
-| `technical-approved` | Both specs frozen | plan created (`/sdd-plan` or `sdd plan new`) |
+| `technical-approved` | Both specs frozen | plan created (`/sdd plan` or `sdd plan new`) |
 | `plan-drafting` | Plan written, awaiting review | `sdd plan approve` |
 | `plan-approved` | Plan frozen | `sdd implement` |
 | `implementing` | Groups being executed (see group states) | last group approved |
@@ -162,13 +128,13 @@ If a source changes after approval, every artifact that depends on it becomes **
 
 | Command | Who | Purpose |
 |---|---|---|
-| `/sdd-spec <feature or "Free text">` | user → agent | Draft the functional spec with the agent |
+| `/sdd spec <feature or description>` | user → agent | Draft the functional spec with the agent |
 | `sdd spec new <feature or "Free text"> [--name <feature>] [--title "<title>"] [--description "<text>"]` | user or agent | Create `specs/<feature>/functional.md` from the template and record the feature name, title and description (see [feature names](SPEC_GUIDELINES.md#project-layout)) |
 | `sdd spec lint [<feature>]` | user or agent | Deterministic guardrail checks (see [SPEC_GUIDELINES.md](SPEC_GUIDELINES.md)) |
-| `sdd spec approve <feature> --functional` | **user** | Freeze the functional spec (lint must pass) and commit the feature's records (see below) |
-| `/sdd-tech <feature>` | user → agent | Draft the technical spec. Only allowed after functional approval |
+| `/sdd approve spec <feature>` | **user** | `sdd spec approve <feature> --functional`: freeze the functional spec (lint must pass) and commit the feature's records (see below) |
+| `/sdd tech <feature>` | user → agent | Draft the technical spec. Only allowed after functional approval |
 | `sdd spec new <feature> --technical` | user or agent | Create `technical.md` from the template |
-| `sdd spec approve <feature> --technical` | **user** | Freeze the technical spec (lint + sync must pass) |
+| `/sdd approve tech <feature>` | **user** | `sdd spec approve <feature> --technical`: freeze the technical spec (lint + sync must pass) |
 
 **A feature lives on its own branch from `spec new` until it is merged.** In a git repository with commits, `spec new` creates the worktree `.sdd/worktrees/<feature>` on branch `sdd/<feature>` (from the project checkout's `HEAD`), and the specs, the plan, the records (`.sdd/features/<feature>/`) and later the code all live there; every approval commits the specs and records on that branch. The project checkout's branch does not change until `/sdd merge`, so nothing Quipu commits lands on `main` or on an unrelated branch. `sdd status` shows each feature's branch, and `spec_new`/`status` give the agent the paths in the worktree. Without git (or before the first commit) the feature is created in the project checkout and the output says why. Baseline features (adoption) and features created before v0.7 stay in the project checkout.
 
@@ -188,9 +154,9 @@ Ordering is strict: functional first, then technical. The technical spec must ma
 
 | Command | Who | Purpose |
 |---|---|---|
-| `/sdd-plan <feature>` | user → agent | The agent drafts `specs/<feature>/plan.md` from both approved specs |
+| `/sdd plan <feature>` | user → agent | The agent drafts `specs/<feature>/plan.md` from both approved specs |
 | `sdd plan new <feature>` | user or agent | Create `plan.md` from the template, with the source hashes stamped |
-| `sdd plan approve <feature>` | **user** | Freeze the plan (validation and coverage must pass) |
+| `/sdd approve plan <feature>` | **user** | `sdd plan approve <feature>`: freeze the plan (validation and coverage must pass) |
 
 The agent calls `guide` with topic `plan` and the feature. Besides the format and rules, it returns a **coverage checklist** built by `sdd` from the approved specs: every active FR and AC with its text and the components or test level the technical spec assigned to it, the NFRs, the file limit from `sdd.yaml`, the Architecture section (whose layers the groups must follow) and the language. The agent proposes the groups to the user, creates the plan with `plan_new`, writes it, and calls `lint` until validation, coverage and the layer check pass. Then it asks the user to review and approve.
 
@@ -212,15 +178,15 @@ Validation (deterministic):
 | Command | Who | Purpose |
 |---|---|---|
 | `sdd implement <feature>` | user or agent | Start the first group in the feature's worktree (`.sdd/worktrees/<feature>`, branch `sdd/<feature>`; created or repaired from the current `HEAD` for features that do not have one yet). The repository needs at least one commit |
-| `/sdd-implement <feature>` | user → agent | Work through the group's tasks with `task_next` / `task_done`, then `group_verify` |
+| `/sdd implement <feature>` | user → agent | Work through the group's tasks with `task_next` / `task_done`, then `group_verify` |
 | `sdd task next <feature>` / `sdd task done <feature> [--summary "…"]` | agent | CLI forms of the MCP tools |
 | `sdd group verify <feature>` | agent | CLI form of `group_verify` |
-| `sdd review [<group>\|<feature>] [--diff \| --no-open]` | **user** | Show the group: its commit, tasks with covered IDs and the agent's summaries, the verification results, the changed files and any files changed outside the declared ones. The changes open side by side in your editor (see [Viewing the changes](#viewing-the-changes)); `--diff` prints the full diff instead, `--no-open` shows only the summary |
-| `sdd-review [<group>]` | user → agent | Optional: an expert review of the group before you approve it (see [Expert review of a group](#expert-review-of-a-group)) |
-| `sdd approve [<group>\|<feature>]` | **user** | Approve the group under review; the agent's next `task_next` starts the next group |
-| `sdd revise [<group>\|<feature>] -m "<feedback>"` | **user** | Send the group back with feedback; the agent gets it from `task_next` |
-| `sdd resume <feature> [--discard] [--force-unlock]` | **user** | Repair state after an interruption (see [TRACEABILITY.md](TRACEABILITY.md)) |
-| `sdd clean <feature> [--force]` | **user** | Remove the worktree of a merged feature, or of a feature created before v0.7 (the branch and its commits are kept, and the next command that needs the worktree recreates it). A feature on its branch keeps its worktree until it is merged |
+| `/sdd review [<group>\|<feature>] [--diff \| --no-open]` | **user** | Show the group: its commit, tasks with covered IDs and the agent's summaries, the verification results, the changed files and any files changed outside the declared ones. The changes open side by side in your editor (see [Viewing the changes](#viewing-the-changes)); `--diff` prints the full diff instead, `--no-open` shows only the summary |
+| `/sdd expert-review [<group>]` | user → agent | Optional: an expert review of the group before you approve it (see [Expert review of a group](#expert-review-of-a-group)) |
+| `/sdd approve [<group>\|<feature>]` | **user** | Approve the group under review; the agent's next `task_next` starts the next group |
+| `/sdd revise [<group>\|<feature>] <feedback>` | **user** | `sdd revise … -m "<feedback>"`: send the group back with feedback; the agent continues and gets it from `task_next` |
+| `/sdd resume <feature> [--discard] [--force-unlock]` | **user** | Repair state after an interruption (see [TRACEABILITY.md](TRACEABILITY.md)) |
+| `/sdd clean <feature> [--force]` | **user** | Remove the worktree of a merged feature, or of a feature created before v0.7 (the branch and its commits are kept, and the next command that needs the worktree recreates it). A feature on its branch keeps its worktree until it is merged |
 
 For each group:
 1. `task_next` returns the next pending task, or the one still in progress after an interruption: its description, `files`, `done_when`, `verify`, the text of every FR and AC it covers, the worktree path and the language profile `.sdd/profiles/<language>.md`. To keep the agent's context small, the profile's content goes only with the first task of each group and with a resumed task; other tasks get its path. The task becomes `in-progress`.
@@ -251,14 +217,14 @@ When no editor can be opened (none is installed, or there is no graphical sessio
 
 ### Expert review of a group
 
-Before approving, you can ask your agent for an expert review with the `sdd-review` skill (`/sdd-review G2`; `$sdd-review G2` in Codex). The review:
+Before approving, you can ask your agent for an expert review with `/sdd expert-review G2`. The review:
 1. starts from `review_context` (`group: G2`): the worktree and the git range of the group, its diffstat, each task with its declared files, undeclared changes, the text of every FR and AC it covers and the agent's summary, the language and its profile, the technical spec, the guardrail files present in the project (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.github/copilot-instructions.md`), and the report format;
 2. reviews the changes as a senior engineer in that language, by those rules: correctness, whether each criterion is really met and tested, error handling and security, the architecture, the profile and the guardrails, needless complexity;
 3. writes `.sdd/features/<feature>/reviews/G2.md` in the worktree, at the absolute path the brief gives (recommendation `approve` or `revise`, findings with severity and `file:line`, a verdict per criterion), and returns a short summary.
 
 The report stays out of the group's diff and commit, also after a `sdd revise`: a new review replaces it, so only the last one is kept. `sdd approve G2` commits it on the feature branch in a commit of its own (`sdd(<feature>): review G2`, trailers `SDD-Feature` and `SDD-Review: G2`), so it is merged with the code it reviews; without a report the approval commits nothing extra.
 
-In Claude Code the skill hands the review to the `sdd-reviewer` subagent, so it runs in its own context and your session only receives the summary; other agents use a subagent if they can, or do it in the session. The review is advice: it never edits code, approves or revises. The agent drafts a `sdd revise G2 -m "…"` message from the blocker and major findings; the decision stays yours.
+It hands the review to the `sdd-reviewer` subagent, so it runs in its own context and your session only receives the summary. The review is advice: it never edits code, approves or revises. The agent drafts a `sdd revise G2 -m "…"` message from the blocker and major findings; the decision stays yours.
 
 The verification commands run with the project's own shell (`sh -c`, or `cmd /C` on Windows) in the worktree and are killed, with their child processes, after `limits.command_timeout`. Only the tail of a failing command's output goes back to the agent and into the review: `limits.output_tail` characters (6000 by default), which bounds the token cost of failures.
 
@@ -269,9 +235,9 @@ The verification commands run with the project's own shell (`sh -c`, or `cmd /C`
 | `sdd validate <feature>` | user | Once every group is approved: run the `integration` command in the worktree and every sync check, then write `.sdd/features/<feature>/report.md`. If everything passes, the feature becomes `validated` |
 | `sdd sync check [<feature>]` | anyone | Check consistency between artifacts. Available in every phase; the plan ↔ code level applies as soon as implementation has started |
 | `sdd trace <ID>` / `sdd trace --matrix <feature>` | anyone | Follow one ID through spec → plan → commits → tests, or print the full matrix (with Commits and Tests columns once implementation has started) |
-| `/sdd-deep-review <feature>` | user → agent | Semantic review of the code against each AC, written to `.sdd/features/<feature>/deep-review.md` |
+| `/sdd deep-review <feature>` | user → agent | Semantic review of the code against each AC, written to `.sdd/features/<feature>/deep-review.md` |
 | `sdd review <feature> --context` | agent | CLI form of `review_context`: the brief for the deep review |
-| `sdd merge [<feature>]` | **user** | Merge a validated feature (see below) |
+| `/sdd merge [<feature>]` | **user** | Merge a validated feature (see below) |
 
 The report records the verdict, who validated and when, the branch commit, the approved hash of every artifact, the integration output, every consistency problem, the groups with their commits, and the full traceability matrix. It links `deep-review.md` when one exists.
 
@@ -290,8 +256,8 @@ A **fix** changes a merged feature's code so that it meets an acceptance criteri
 | Command | Who | Purpose |
 |---|---|---|
 | `sdd fix new <feature> <AC-###>... --title "<defect>"` | user or agent | Open fix `F#` (numbered per feature, never reused) and write `specs/<feature>/fixes/F#.md`, with the text of the anchored criteria filled in; MCP `fix_new` |
-| `sdd fix approve <feature> F#` | **user** | Approve the record, and with it the classification: the code changes to meet the anchors and the specs do not. Commits the records |
-| `sdd fix drop <feature> F# [--force]` | **user** | Close the fix without merging: its worktree is removed, its branch kept |
+| `/sdd approve F#` | **user** | `sdd fix approve <feature> F#`: approve the record, and with it the classification: the code changes to meet the anchors and the specs do not. Commits the records |
+| `/sdd drop F# [--force]` | **user** | `sdd fix drop <feature> F#`: close the fix without merging: its worktree is removed, its branch kept |
 
 The record has the sections Expected (filled in by `sdd`), Observed, Cause (optional) and Regression test. Its lint, shown by `sdd spec lint <feature>` and the approval, requires every anchor to be an active AC of the feature and Observed and Regression test to be filled in.
 
@@ -309,7 +275,7 @@ An **amendment** changes a merged feature's behavior through its own specs, so t
 | Command | Who | Purpose |
 |---|---|---|
 | `sdd amend <feature> --title "<change>"` | user or agent | Open amendment `A#`: it records the IDs and plan groups approved so far and appends `## Amendment A#: <title>` with a `- motivation:` line to `plan.md`; MCP `amend_open` |
-| `sdd amend drop <feature> A# [--force]` | **user** | Close it without merging (revert its spec edits with git) |
+| `/sdd drop A# [--force]` | **user** | `sdd amend drop <feature> A#`: close it without merging (revert its spec edits with git) |
 
 An amendment can be opened over edits already made to the specs (not to the plan): it starts from the approved versions, so those edits are part of its delta. While it is open, editing the specs is not an erratum:
 1. The functional spec may change the text of IDs, add IDs (the next free numbers) and retire IDs with `~~`, never delete or renumber them. An ID keeps its number while what proves it still holds (an FR whose ACs stay valid, an AC whose tests still pass for the new text); one whose proof must change (an AC with a different expected outcome) is retired for a new ID. `sdd spec approve <feature> --functional` shows the delta it approves (*amendment A1 rewords FR-001, adds AC-004 and retires AC-003: what user-signup requires changes*), says when it can be spec-only, and how to drop it if the meaning should stay the same (then it is an erratum); that approval is the user's confirmation that this is an amendment.
@@ -337,10 +303,10 @@ Not every change needs a spec. A **quick change** is a small change that no spec
 | `/sdd quick "<request>"` | user → agent | Make the change as a quick change |
 | `sdd quick new "<title>"` | agent | Open `Q#`: record `.sdd/quick/Q#.json`, worktree `.sdd/worktrees/quick-Q#` on branch `sdd/quick-Q#` from the project's `HEAD` (MCP `quick_new`) |
 | `sdd quick verify <Q#>` | agent | Escalation checks, then build, lint and test; on success one commit `chore(quick): Q# <title>` with an `SDD-Quick` trailer (MCP `group_verify` with the `Q#`; also `sdd group verify Q#`) |
-| `sdd review <Q#> [--diff \| --no-open]` | **user** | The change's commit, verification results and diff (side by side in your editor, as for a group) |
-| `sdd approve <Q#>` | **user** | Approve it and merge `sdd/quick-Q#` into the branch checked out in the project (fast-forward, else a merge commit; a conflicting merge is aborted), remove its worktree and commit its record |
-| `sdd revise <Q#> -m "<feedback>"` | **user** | Send it back to the agent with feedback |
-| `sdd quick drop <Q#> [--force]` | **user** | Close it without merging: the worktree is removed, the branch kept |
+| `/sdd review <Q#> [--diff \| --no-open]` | **user** | The change's commit, verification results and diff (side by side in your editor, as for a group) |
+| `/sdd approve <Q#>` | **user** | Approve it and merge `sdd/quick-Q#` into the branch checked out in the project (fast-forward, else a merge commit; a conflicting merge is aborted), remove its worktree and commit its record |
+| `/sdd revise <Q#> <feedback>` | **user** | Send it back to the agent with feedback |
+| `/sdd drop <Q#> [--force]` | **user** | `sdd quick drop <Q#>`: close it without merging: the worktree is removed, the branch kept |
 | `sdd status [<Q#>]` · `sdd trace <Q#>` · `sdd quick list` | anyone | Quick changes in progress (in `sdd status`), one of them, or all |
 
 The escalation checks refuse the change, with the route to take instead, when it changes more than `limits.quick_max_files` files (5) or `limits.quick_max_lines` lines (150), not counting test files; edits `specs/` or `.sdd/`; or edits or removes a line with `covers:` (deleting a test that has one included): a specified behavior is changing, so it is a fix, an amendment or a feature. New tests are fine. After `limits.max_fix_attempts` failed verifications it stops and you decide (`revise` or `drop`).
@@ -353,11 +319,11 @@ The four phases above assume new code. A project that already has code first rec
 
 | Command | Who | Purpose |
 |---|---|---|
-| `/sdd-adopt` | user → agent | Explore the codebase and document it as one or more baseline features |
+| `/sdd adopt` | user → agent | Explore the codebase and document it as one or more baseline features |
 | `sdd adopt --context` | agent | CLI form of `adopt_context`: languages, build files, suggested build/lint/test/integration commands (from `Makefile` targets, `go.mod`, `package.json` scripts with the package manager its lockfile implies, `Cargo.toml`, Python, Maven and Gradle files), the top-level layout, test files and existing docs, plus the features sdd already knows. It lists only files git sees (or, outside git, skips vendored and hidden directories) |
 | `sdd guide adopt` | agent | The adoption instructions (`guide` topic `adopt`) |
 | `sdd spec new <feature> --baseline` | user or agent | Create a baseline feature (`origin: existing` in the functional spec's frontmatter and in `state.json`); MCP `spec_new` with `baseline: true` |
-| `sdd spec approve <feature> --functional/--technical` | **user** | Approve each baseline spec as usual |
+| `/sdd approve spec\|tech <feature>` | **user** | Approve each baseline spec as usual |
 
 The adoption flow:
 1. The agent reads `adopt_context`, explores the code and proposes how to split it into baseline features (by capability or module; a small project can use a single `baseline` feature). The user confirms the split.
@@ -374,17 +340,50 @@ Afterwards:
 
 ## Committed Records
 
-`sdd` commits a feature's records, `specs/<feature>/` and `.sdd/features/<feature>/` (specs, plan, state, journal, log, report), on the branch checked out in the project:
-- on every approval of a spec or the plan (`sdd(<feature>): approve the functional spec`), so approved specs reach every clone, and `sdd implement` branches from a commit that contains them;
-- on `sdd merge`, after the merge (`sdd(<feature>): records of the merge into <branch>`), with the group approvals, the validation report and any deep review;
-- after the merge, on every erratum approval, `sdd validate` and `sdd clean` of the feature.
+`sdd` commits a feature's records, `specs/<feature>/` and `.sdd/features/<feature>/` (specs, plan, state, journal, log, report), where the feature lives:
+- until the merge, on its branch `sdd/<feature>` (in its worktree): on every approval of a spec, the plan or a group, at validation (`sdd(<feature>): …`), and right before `sdd merge`, so the merge brings them into the project;
+- after the merge, in the project checkout: on every erratum approval, `sdd validate` and `sdd clean` of the feature, and the records of the merge itself.
 
-Only those two paths are committed: whatever else you have staged stays staged. The commits carry an `SDD-Feature` trailer. Outside a git repository, or if the commit fails, the approval still succeeds and `sdd` says what to commit by hand.
+Features created before v0.7, baselines, fixes and amendments keep their records in the project checkout, committed there on each approval. Quick changes commit `.sdd/quick/` in the project checkout when they are approved or dropped.
+
+Only those paths are committed: whatever else you have staged stays staged. The commits carry an `SDD-Feature` (or `SDD-Quick`) trailer. Outside a git repository, or if the commit fails, the approval still succeeds and `sdd` says what to commit by hand.
+
+## Other agents (experimental)
+
+Codex CLI, Antigravity CLI and other agents are supported as in v0.6 and their integration is frozen: they get every new MCP tool and guide, but no `/sdd` command and no prompt hook, so you run the human-only commands in your terminal (`sdd spec approve <feature> --functional`, `sdd approve G2`, `sdd merge <feature>`). The `/sdd …` lines in `sdd`'s output name the Claude Code commands; in these agents use the matching skill below, or the `sdd` command the tables above give. `--agent` takes a comma-separated list (`sdd init --agent codex,antigravity`); shared files such as `AGENTS.md` and `.agents/skills/` are written once.
+
+| | Codex CLI | Antigravity CLI (`agy`) | Other agents |
+|---|---|---|---|
+| `sdd init` | `--agent codex` | `--agent antigravity` | `--agent generic` |
+| MCP server | `.codex/config.toml` | `.agents/mcp_config.json` | register `sdd mcp` (stdio) yourself |
+| Skills | `.agents/skills/`, run as `$sdd-spec` | `.agents/skills/`, run as `/sdd-spec` | — |
+| Instructions | `AGENTS.md` and the MCP server | `AGENTS.md` and the MCP server | `AGENTS.md` |
+| Guard hook (`sdd hook pre-tool-use`) | `.codex/hooks.json` | `.agents/hooks.json` | — |
+| Command rules | `forbidden` in `.codex/rules/sdd.rules` | none at project level | — |
+| Verified in a real session | not yet | not yet | — |
+
+**Codex CLI.** `sdd init --agent codex` installs `.codex/config.toml` (the `sdd` MCP server, its tools auto-approved with `default_tools_approval_mode = "auto"`; none of them approves anything), the skills in `.agents/skills/sdd-*/SKILL.md` (run as `$sdd-spec <feature>`, or picked by Codex from their description), `AGENTS.md`, the guard hook on `Bash` in `.codex/hooks.json` and `prefix_rule`s with `decision = "forbidden"` for the human-only commands in `.codex/rules/sdd.rules`. Codex loads `.codex/` only in trusted projects: trust the project when Codex asks, then review and trust the hook with `/hooks` (Codex skips a hook until its exact definition is trusted).
+
+**Antigravity CLI.** `sdd init --agent antigravity` installs `.agents/mcp_config.json` (check it with `/mcp`), the skills (run as `/sdd-spec <feature>`; `/skills reload` if `agy` was already open), `AGENTS.md` and the guard hook on `run_command` in `.agents/hooks.json`. Antigravity only reads command permission lists from your global settings, which `sdd init` does not touch, so the hook is the only project-level guard. For a second layer, add `"deny": ["command(sdd approve)", "command(sdd revise)", "command(sdd resume)", "command(sdd clean)", "command(sdd merge)", "command(sdd spec approve)", "command(sdd plan approve)"]` under `permissions` in `~/.gemini/antigravity-cli/settings.json`. `agy` has no shell mode.
+
+**Other agents.** `sdd init --agent generic` writes an `AGENTS.md` that explains the workflow and lists the CLI commands. Register `sdd mcp` (stdio) as an MCP server if your agent supports it. There is no guard hook: rely on your agent's own permission settings. Gemini CLI reads `AGENTS.md` once it is listed in `context.fileName` in `.gemini/settings.json`.
+
+| Skill | Starts |
+|---|---|
+| `sdd-spec <feature or "Free text">` | Drafting the functional spec (creates the feature if needed) |
+| `sdd-tech <feature>` · `sdd-plan <feature>` | Drafting the technical spec · the plan |
+| `sdd-implement <feature>` | Implementing tasks until the current group is ready for review |
+| `sdd-review [<group>]` | An expert review of the group under review |
+| `sdd-deep-review <feature>` | A semantic review of the code against the acceptance criteria |
+| `sdd-adopt [area]` | Documenting an existing project as baseline specs |
+| `sdd-change <feature> <request>` | Fixing or changing a merged or baseline feature |
+
+The quick lane has no skill in these agents: ask the agent to follow `sdd guide quick`.
 
 ## Commands at a Glance
 
 ```
-sdd init [--agent claude|generic] [--check] [--force] | version | status [<feature>] | guide <topic> [--feature <f>] | mcp | upgrade
+sdd init [--agent claude|codex|antigravity|generic] [--check] [--force] | version | status [<feature>] | guide <topic> [--feature <f>] | mcp | upgrade
 sdd adopt --context
 sdd feature describe <feature> [--title "<title>"] [--description "<text>"]
 sdd spec new [--technical|--baseline]|lint|approve

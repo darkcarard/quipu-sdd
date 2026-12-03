@@ -69,7 +69,7 @@ Recovery rests on three principles:
 | Lock | `.sdd/locks/<feature>.lock` | PID, host and start time. Prevents two runs on the same feature at once |
 
 ### Failure handling
-- **The agent session ends** (closed, crashed, out of context): nothing is lost. Artifacts are on disk, state and journal are current, and finished tasks are committed. In a new session, `/sdd-implement` (or `task_next`) returns the task that was in progress.
+- **The agent session ends** (closed, crashed, out of context): nothing is lost. Artifacts are on disk, state and journal are current, and finished tasks are committed. In a new session, `/sdd implement <feature>` (or `task_next`) returns the task that was in progress. A worktree that is gone is recreated from the feature's branch, with the records of its last records commit (since v0.7 they are committed on the branch at every approval).
 - **Verification fails:** the output goes back to the agent. A group that still fails after `limits.max_fix_attempts` is marked `failed` and waits for the user.
 - **A verification command hangs:** it is killed after `limits.command_timeout` and counts as a failure.
 - **Ctrl+C / SIGTERM on an `sdd` command:** the command's context is cancelled, any running verification is stopped, state is saved and the command exits cleanly.

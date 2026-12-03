@@ -2,7 +2,34 @@
 
 All notable changes to Quipu (`sdd`). Versions follow [semantic versioning](https://semver.org); before 1.0, a minor version can add features and change behavior.
 
-To update: `go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`, then `sdd init --agent <your agents>` in each project to add the new integration files (see the README).
+To update: `go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`, then follow the release's "Upgrading a project" notes.
+
+## v0.7.0 (2026-12-03)
+
+One entry point: everything is `/sdd …` in Claude Code. This release changes how Quipu is installed and used in Claude Code; read "Upgrading a project" below.
+
+### Added
+- **The Quipu plugin for Claude Code** (`quipu`, from this repository's marketplace `quipu-sdd`). It brings the `/sdd` command (also `/quipu:sdd`), the `sdd` MCP server, the `sdd-reviewer` subagent and the hooks. Install it once per person: `claude plugin install quipu@quipu-sdd --scope project`. A `SessionStart` hook warns when the plugin and the `sdd` binary versions differ.
+- **`/sdd <subcommand>` for everything.** Agent work: `do`, `quick`, `spec`, `tech`, `plan`, `implement`, `expert-review`, `validate`, `deep-review`, `change`, `adopt`, `status`, `trace` (`/sdd help` lists them; the steps come from `sdd guide sdd-<subcommand>`). Your actions: `approve`, `revise`, `review`, `merge`, `resume`, `clean`, `drop`, typed at the start of a prompt, are carried out by a `UserPromptSubmit` hook (`sdd hook user-prompt-submit`) as you, before the model sees the prompt: no model turn, and the agent still cannot approve. `/sdd approve` with no target approves the only thing waiting; `/sdd approve spec|tech|plan <feature>`, `G#`, `F#` and `Q#` name it. After `/sdd revise`, or a group approval with groups pending, the agent continues on its own. The journal records these actions with `via: prompt`.
+- **Features live on their branch.** From `spec new`, a feature's specs, records and code live in `.sdd/worktrees/<feature>` on branch `sdd/<feature>`; approvals, group approvals and validation commit the specs and records there, and nothing lands on your branch until `/sdd merge`. `sdd status` shows each feature's branch. A worktree that is gone is recreated from the branch by the next command that names the feature. Without git commits, a feature is created in the project checkout as before, with a note.
+- **The quick lane.** A small change that no spec describes (refactor, dependency bump, configuration, messages, cleanup) runs as a quick change `Q#`: its own worktree and branch `sdd/quick-Q#`, one verified commit `chore(quick): Q# <title>` (trailer `SDD-Quick`), and your approval, which merges it. `group_verify` refuses it, with the route to take, when it changes more than `limits.quick_max_files` (5) files or `limits.quick_max_lines` (150) lines outside tests, edits `specs/` or `.sdd/`, or edits or removes a `covers:` line. `/sdd do <request>` has the agent propose a route (quick change, fix, amendment, feature, erratum); `/sdd quick <request>` takes the lane directly. CLI `sdd quick new|verify|drop|list`; `approve`, `revise`, `review`, `status`, `trace` and `group verify` take a `Q#`; MCP `quick_new`. `sdd trace <ID>` lists the merged quick changes that touched the ID's files.
+- `sdd.yaml`: `commands:` (build, lint and test for quick changes; empty ones use the command the approved technical specs agree on) and `limits.quick_max_files` / `quick_max_lines`.
+
+### Changed
+- **Claude Code only, other agents frozen.** Codex CLI, Antigravity CLI and `--agent generic` keep their v0.6 integration as experimental: they get new MCP tools and guides, but no `/sdd` command; you run the approvals in a terminal. The manuals, the README and `WORKFLOW.md` are Claude Code first, with an "Other agents (experimental)" section.
+- The `Next:` lines in `sdd`'s output name the `/sdd …` commands to type in Claude Code.
+- `sdd clean` refuses to remove the worktree of a feature that is not merged yet (its specs and records live there).
+- `sdd resume --discard` keeps the records committed on the branch.
+
+### Removed
+- The v0.6 Claude Code skills (`/sdd-spec`, `/sdd-plan`, …), `.claude/agents/sdd-reviewer.md` and the `sdd` entry in `.mcp.json`: the plugin replaces them. There are no aliases.
+- `sdd spec approve --from-worktree` / `sdd plan approve --from-worktree`: there is one copy of each artifact.
+
+### Upgrading a project
+- Install the new binary (`go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`), then in each project run `sdd init --agent claude --check`. It reports the `.claude/settings.json` entries to add by hand (the marketplace, the plugin, the `mcp__plugin_quipu_sdd__*` allow rule, the new deny rule for `sdd quick drop`) and lists the v0.6 files the plugin replaces as `obsolete`: delete them (`.claude/skills/sdd-*/`, `.claude/agents/sdd-reviewer.md`, the `sdd` server in `.mcp.json`). Each person installs the plugin: `claude plugin install quipu@quipu-sdd --scope project`, then restarts Claude Code.
+- Features created before v0.7 keep their layout (specs and records in the project checkout) and continue as before; new features start on their branch.
+- Add `commands:` to `sdd.yaml` if you want quick changes in a project whose technical specs disagree on the commands (a project without the section uses the technical specs' ones).
+- Codex and Antigravity projects need nothing new.
 
 ## v0.6.0 (2026-12-02)
 
