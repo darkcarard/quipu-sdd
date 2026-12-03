@@ -135,12 +135,13 @@ func (a *App) featuresWhere(ok func(state.FeatureState) bool) ([]string, error) 
 }
 
 // commitRecords commits the feature's specs and sdd records (specs/<feature>,
-// .sdd/features/<feature>) in the project checkout, and nothing else. It never
-// fails the operation that called it: a problem comes back as a note.
+// .sdd/features/<feature>) where the feature lives: the project checkout, or
+// its worktree (on its branch) until it is merged. Nothing else is committed.
+// It never fails the operation that called it: a problem comes back as a note.
 func (a *App) commitRecords(ctx context.Context, name, subject string) (sha, note string) {
 	paths := []string{"specs/" + name, ".sdd/features/" + name}
 	msg := workspace.CommitMessage(subject, workspace.Trailers{Feature: name})
-	sha, err := workspace.Git{Dir: a.Root}.CommitPaths(ctx, msg, paths...)
+	sha, err := workspace.Git{Dir: a.Layout.Home(name)}.CommitPaths(ctx, msg, paths...)
 	switch {
 	case errors.Is(err, workspace.ErrNotRepo):
 		return "", "not a git repository: the specs and records were not committed"
@@ -199,7 +200,18 @@ func (a *App) GroupReviewBrief(ctx context.Context, feat, group string) (out str
 
 // ApproveGroup accepts the group under review (human-only).
 func (a *App) ApproveGroup(ctx context.Context, arg string) (out implement.Approved, err error) {
-	err = a.reviewing(ctx, arg, func(s *implement.Session) (e error) { out, e = implement.ApproveGroup(ctx, s); return })
+	err = a.reviewing(ctx, arg, func(s *implement.Session) (e error) {
+		if out, e = implement.ApproveGroup(ctx, s); e != nil || s.Change != nil || !s.F.OnBranch() {
+			return
+		}
+		// A feature on its branch keeps its records there, one commit per approval.
+		if sha, note := s.CommitRecords(ctx, fmt.Sprintf("sdd(%s): approve %s", s.F.Name, out.Group)); sha != "" {
+			e = s.F.SaveState()
+		} else if note != "" && out.Note == "" {
+			out.Note = note
+		}
+		return
+	})
 	return
 }
 
@@ -304,9 +316,17 @@ func (a *App) Validate(ctx context.Context, arg string) (out Validation, err err
 			return
 		}
 		out.Result, e = validate.Validate(ctx, s.F, s.Who, s.Now, opts)
-		if e == nil && out.Merged {
+		switch {
+		case e == nil && out.Merged:
 			// Nothing else will commit the records of a merged feature.
 			out.Records, out.Note = a.commitRecords(ctx, s.F.Name, fmt.Sprintf("sdd(%s): records of a validation after the merge", s.F.Name))
+		case e == nil && out.Passed && s.F.OnBranch():
+			// The branch carries its validation (report and state), so it can
+			// also be merged outside sdd (a pull request) and recorded later.
+			if out.Records, out.Note = s.CommitRecords(ctx, fmt.Sprintf("sdd(%s): records of the validation", s.F.Name)); out.Records != "" {
+				s.F.State.Run.ValidatedSHA = out.Records
+				e = s.F.SaveState()
+			}
 		}
 		return
 	})

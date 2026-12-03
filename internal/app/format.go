@@ -81,13 +81,13 @@ func FormatOverview(list []Summary) string {
 	}
 	var sb strings.Builder
 	tw := tabwriter.NewWriter(&sb, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "FEATURE\tTITLE\tPHASE\tFUNCTIONAL\tTECHNICAL\tPLAN")
+	fmt.Fprintln(tw, "FEATURE\tTITLE\tPHASE\tFUNCTIONAL\tTECHNICAL\tPLAN\tBRANCH")
 	for _, s := range list {
 		if s.Error != "" {
 			fmt.Fprintf(tw, "%s\t\t(error: %s)\t\t\t\n", s.Name, s.Error)
 			continue
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", s.Name, truncate(s.Title, 30), s.Phase, s.Functional, s.Technical, s.Plan)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.Name, truncate(s.Title, 30), s.Phase, s.Functional, s.Technical, s.Plan, s.Branch)
 	}
 	_ = tw.Flush()
 	sb.WriteString("\nDetails and the next command: sdd status <feature>\n")
@@ -100,6 +100,9 @@ func FormatDetail(d Detail) string {
 	fmt.Fprintf(&sb, "Feature: %s (%s)\n", d.Name, d.Title)
 	if d.Description != "" {
 		fmt.Fprintf(&sb, "         %s\n", d.Description)
+	}
+	if d.Branch != "" {
+		fmt.Fprintf(&sb, "Branch:  %s, in .sdd/worktrees/%s (the feature lives there until it is merged)\n", d.Branch, d.Name)
 	}
 	fmt.Fprintf(&sb, "Phase:   %s", d.Phase)
 	if d.StoredPhase != "" {
@@ -175,7 +178,17 @@ func FormatDetail(d Detail) string {
 
 // FormatCreated renders the result of creating an artifact.
 func FormatCreated(c Created) string {
-	return fmt.Sprintf("feature  %s: %s\ncreated  %s\n\nNext: %s\n", c.Feature, c.Title, c.File, c.Next)
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "feature  %s: %s\n", c.Feature, c.Title)
+	if c.Branch != "" {
+		fmt.Fprintf(&sb, "branch   %s, in worktree %s (the feature lives there until it is merged)\n", c.Branch, c.Worktree)
+	}
+	fmt.Fprintf(&sb, "created  %s\n", c.File)
+	if c.Note != "" {
+		fmt.Fprintf(&sb, "note:    %s\n", c.Note)
+	}
+	fmt.Fprintf(&sb, "\nNext: %s\n", c.Next)
+	return sb.String()
 }
 
 // FormatTrace renders trace entries as trees.

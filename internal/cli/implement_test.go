@@ -29,7 +29,14 @@ func gitProject(t *testing.T) string {
 		}
 	}
 	mustRun(t, dir, ExitOK, "init", "--agent", "claude")
-	mustRun(t, dir, ExitOK, "spec", "new", sddtest.Feature)
+	for _, args := range [][]string{{"add", "."}, {"commit", "-q", "-m", "init"}} {
+		if _, err := g.Run(ctx, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The feature lives on its branch, in its worktree, from the start.
+	contains(t, mustRun(t, dir, ExitOK, "spec", "new", sddtest.Feature), "branch   sdd/user-signup, in worktree .sdd/worktrees/user-signup",
+		"created  .sdd/worktrees/user-signup/specs/user-signup/functional.md")
 	writeSpec(t, dir, "functional.md", sddtest.Functional)
 	mustRun(t, dir, ExitOK, "spec", "approve", sddtest.Feature, "--functional")
 	tech := sddtest.Technical
@@ -39,12 +46,6 @@ func gitProject(t *testing.T) string {
 	mustRun(t, dir, ExitOK, "spec", "approve", sddtest.Feature, "--technical")
 	writeSpec(t, dir, "plan.md", sddtest.Plan)
 	mustRun(t, dir, ExitOK, "plan", "approve", sddtest.Feature)
-	if _, err := g.Run(ctx, "add", "."); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := g.Run(ctx, "commit", "-q", "-m", "specs"); err != nil {
-		t.Fatal(err)
-	}
 	return dir
 }
 
@@ -59,7 +60,7 @@ func TestImplementWorkflowCLI(t *testing.T) {
 	contains(t, mustRun(t, dir, ExitOK, "status", sddtest.Feature), "start implementing with `/sdd implement user-signup`")
 	contains(t, mustRun(t, dir, ExitError, "task", "next", sddtest.Feature), "not being implemented")
 	contains(t, mustRun(t, dir, ExitOK, "implement", sddtest.Feature),
-		"created worktree .sdd/worktrees/user-signup on branch sdd/user-signup", "G1: Domain model is in progress", "/sdd implement user-signup")
+		"using worktree .sdd/worktrees/user-signup on branch sdd/user-signup", "G1: Domain model is in progress", "/sdd implement user-signup")
 
 	contains(t, mustRun(t, dir, ExitOK, "task", "next", sddtest.Feature),
 		"Task T1.1: User entity", "Worktree:  "+wt, "- AC-001 (FR-001): Given a new email", "Language profile (.sdd/profiles/go.md)")
@@ -103,10 +104,19 @@ func TestImplementWorkflowCLI(t *testing.T) {
 	contains(t, mustRun(t, dir, ExitOK, "task", "next", sddtest.Feature), "Task T2.1: Register")
 	put("internal/signup/service.go")
 	contains(t, mustRun(t, dir, ExitOK, "resume", sddtest.Feature), "kept uncommitted changes for the agent: internal/signup/service.go")
-	contains(t, mustRun(t, dir, ExitError, "clean", sddtest.Feature), "uncommitted changes")
+	contains(t, mustRun(t, dir, ExitError, "clean", sddtest.Feature), "user-signup lives in its worktree until it is merged", "/sdd resume user-signup")
 	contains(t, mustRun(t, dir, ExitOK, "resume", sddtest.Feature, "--discard"), "discarded uncommitted changes")
-	contains(t, mustRun(t, dir, ExitOK, "clean", sddtest.Feature), "branch sdd/user-signup is kept")
+	if _, err := os.Stat(filepath.Join(wt, "internal/signup/service.go")); err == nil {
+		t.Error("--discard must remove the uncommitted code")
+	}
 	contains(t, mustRun(t, dir, ExitOK, "task", "next", sddtest.Feature), "Task T2.1: Register  (resumed)")
+
+	// A worktree removed by hand (or a branch fetched on another machine) is
+	// recreated from the branch, with the records of the last approval.
+	if _, err := (workspace.Git{Dir: dir}).Run(context.Background(), "worktree", "remove", "--force", wt); err != nil {
+		t.Fatal(err)
+	}
+	contains(t, mustRun(t, dir, ExitOK, "task", "next", sddtest.Feature), "Task T2.1: Register")
 	if _, err := os.Stat(filepath.Join(wt, "internal/signup/user.go")); err != nil {
 		t.Errorf("the recreated worktree must contain G1's commit: %v", err)
 	}
@@ -135,8 +145,16 @@ func validatedProject(t *testing.T) (string, string, func(args ...string) string
 		}
 		return out
 	}
-	contains(t, git("log", "--format=%s", "main"), "sdd(user-signup): approve the functional spec",
+	// Approvals commit the specs and records on the feature's branch; the
+	// project's branch does not change until the merge.
+	contains(t, git("log", "--format=%s", "sdd/user-signup"), "sdd(user-signup): approve the functional spec",
 		"sdd(user-signup): approve the technical spec", "sdd(user-signup): approve the plan")
+	if got := git("log", "--format=%s", "main"); got != "init" {
+		t.Errorf("main must only have the initial commit before the merge:\n%s", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "specs", sddtest.Feature)); err == nil {
+		t.Error("the specs must not be in the project checkout before the merge")
+	}
 	contains(t, git("show", "--name-only", "--format=%B", ":/approve the plan"), "SDD-Feature: user-signup",
 		"specs/user-signup/plan.md", ".sdd/features/user-signup/state.json")
 
@@ -169,6 +187,16 @@ func validatedProject(t *testing.T) (string, string, func(args ...string) string
 		os.WriteFile(report, []byte("# Review\n"), 0o644)
 		contains(t, mustRun(t, wt, ExitOK, "approve", id), "approved "+id, "committed its review report")
 	}
+	// Group commits hold only code; the records go in their own commits.
+	for _, g := range []string{"G1", "G2", "G3"} {
+		if files := git("show", "--name-only", "--format=", ":/^feat.user-signup.: "+g+" "); strings.Contains(files, ".sdd/") || strings.Contains(files, "specs/") {
+			t.Errorf("%s's commit holds records:\n%s", g, files)
+		}
+	}
+	contains(t, git("log", "--format=%s", "sdd/user-signup"), "sdd(user-signup): approve G1", "sdd(user-signup): approve G3")
+	contains(t, mustRun(t, dir, ExitOK, "status"), "BRANCH", "sdd/user-signup")
+	contains(t, mustRun(t, dir, ExitOK, "status", sddtest.Feature), "Branch:  sdd/user-signup, in .sdd/worktrees/user-signup")
+	contains(t, mustRun(t, dir, ExitOK, "guide", "plan", sddtest.Feature), "`.sdd/worktrees/user-signup/specs/user-signup/plan.md`: approved")
 	contains(t, mustRun(t, dir, ExitError, "merge", sddtest.Feature), "only a validated feature can be merged")
 	contains(t, mustRun(t, dir, ExitOK, "validate", sddtest.Feature), "validation PASSED", "`/sdd merge user-signup`")
 	return dir, wt, git
@@ -176,6 +204,9 @@ func validatedProject(t *testing.T) (string, string, func(args ...string) string
 
 func TestApprovalCommitsAndMerge(t *testing.T) {
 	dir, wt, git := validatedProject(t)
+	// The validation is committed on the branch, which can then be merged
+	// outside sdd too.
+	contains(t, git("log", "-1", "--format=%s", "sdd/user-signup"), "sdd(user-signup): records of the validation")
 
 	// From inside the worktree, as an agent's shared shell would be.
 	out := mustRun(t, filepath.Join(wt, "internal"), ExitOK, "merge")
@@ -203,7 +234,7 @@ func TestApprovalCommitsAndMerge(t *testing.T) {
 func TestMergeRecordsAnOutsideMerge(t *testing.T) {
 	dir, wt, git := validatedProject(t)
 	git("merge", "--ff-only", "sdd/user-signup")
-	git("worktree", "remove", wt)
+	git("worktree", "remove", "--force", wt)
 	git("branch", "-d", "sdd/user-signup")
 	contains(t, mustRun(t, dir, ExitOK, "clean", sddtest.Feature), "nothing to remove")
 	contains(t, mustRun(t, dir, ExitOK, "merge"), "sdd/user-signup was already merged into main: recorded the merge",
@@ -211,36 +242,14 @@ func TestMergeRecordsAnOutsideMerge(t *testing.T) {
 	contains(t, git("log", "-1", "--format=%s"), "sdd(user-signup): records of the merge into main")
 }
 
-// A deleted branch whose work never reached the current branch is not recorded.
+// A feature on its branch cannot have its worktree cleaned before the merge;
+// a worktree and branch deleted by hand take the unmerged feature with them.
 func TestMergeNeedsTheWorkOnTheBranch(t *testing.T) {
-	dir, _, git := validatedProject(t)
-	mustRun(t, dir, ExitOK, "clean", sddtest.Feature)
+	dir, wt, git := validatedProject(t)
+	contains(t, mustRun(t, dir, ExitError, "clean", sddtest.Feature), "lives in its worktree until it is merged")
+	git("worktree", "remove", "--force", wt)
 	git("branch", "-D", "sdd/user-signup")
-	contains(t, mustRun(t, dir, ExitError, "merge", sddtest.Feature), "branch sdd/user-signup not found, and its validated commit")
-}
-
-// A spec edited in the worktree is not silently skipped by its approval:
-// approvals read the project checkout, so the worktree's version is refused
-// until --from-worktree copies it there.
-func TestApproveSpecEditedInTheWorktree(t *testing.T) {
-	dir := gitProject(t)
-	mustRun(t, dir, ExitOK, "implement", sddtest.Feature)
-	wtFile := filepath.Join(dir, ".sdd", "worktrees", sddtest.Feature, "specs", sddtest.Feature, "technical.md")
-	b, err := os.ReadFile(wtFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	edited := append(b, "\nA clarification made in the worktree.\n"...)
-	os.WriteFile(wtFile, edited, 0o644)
-
-	contains(t, mustRun(t, dir, ExitError, "spec", "approve", sddtest.Feature, "--technical"),
-		"edited in .sdd/worktrees/user-signup", "would approve the version that is already approved", "--from-worktree")
-	contains(t, mustRun(t, dir, ExitOK, "spec", "approve", sddtest.Feature, "--technical", "--from-worktree"), "approved specs/user-signup/technical.md")
-	if got, _ := os.ReadFile(filepath.Join(dir, "specs", sddtest.Feature, "technical.md")); string(got) != string(edited) {
-		t.Fatal("the worktree's version was not copied into the project checkout")
-	}
-	// Same version on both sides: nothing to report.
-	contains(t, mustRun(t, dir, ExitOK, "spec", "approve", sddtest.Feature, "--technical"), "already approved")
+	contains(t, mustRun(t, dir, ExitError, "merge", sddtest.Feature), "feature not found: user-signup")
 }
 
 // After the merge, a spec correction is an erratum: the feature stays
@@ -278,4 +287,16 @@ func TestErratumAfterMergeCLI(t *testing.T) {
 	if strings.Contains(out, "branch sdd/user-signup") || strings.Contains(out, "git branch -d") {
 		t.Errorf("status shows a deleted branch:\n%s", out)
 	}
+}
+
+// Without a git repository with commits there is no branch to live on: the
+// feature is created in the project checkout, and the output says why.
+func TestSpecNewWithoutCommits(t *testing.T) {
+	dir := t.TempDir()
+	mustRun(t, dir, ExitOK, "init")
+	contains(t, mustRun(t, dir, ExitOK, "spec", "new", "a-feature"), "created  specs/a-feature/functional.md", "note:    not a git repository")
+	if _, err := (workspace.Git{Dir: dir}).Run(context.Background(), "init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	contains(t, mustRun(t, dir, ExitOK, "spec", "new", "b-feature"), "created  specs/b-feature/functional.md", "note:    the repository has no commits yet")
 }

@@ -106,6 +106,37 @@ func (s *Session) reviewsDir() string {
 	return path.Join(".sdd", "features", s.F.Name, path.Dir(GroupReviewFile))
 }
 
+// exclude lists what the run's commits, diffs and resets leave alone: the
+// feature's records (state, journal, review reports) in its own worktree,
+// which approvals and merges commit separately; only the review reports in
+// a fix's or amendment's worktree.
+func (s *Session) exclude() []string {
+	if s.Change != nil {
+		return []string{s.reviewsDir()}
+	}
+	return []string{path.Join(".sdd", "features", s.F.Name)}
+}
+
+// CommitRecords commits the feature's specs and records where it lives (see
+// state.Layout.Home), with subject, and returns the commit or a note. On the
+// feature's own branch it also moves the checkpoint, so that a later reset
+// keeps the commit.
+func (s *Session) CommitRecords(ctx context.Context, subject string) (sha, note string) {
+	name := s.F.Name
+	msg := workspace.CommitMessage(subject, workspace.Trailers{Feature: name})
+	sha, err := workspace.Git{Dir: s.F.Layout.Home(name)}.CommitPaths(ctx, msg, "specs/"+name, ".sdd/features/"+name)
+	switch {
+	case errors.Is(err, workspace.ErrNotRepo):
+		return "", "not a git repository: the specs and records were not committed"
+	case err != nil:
+		return "", fmt.Sprintf("the specs and records were not committed (%v): commit specs/%s and .sdd/features/%s yourself", err, name, name)
+	}
+	if sha != "" && s.Change == nil && s.F.OnBranch() {
+		s.F.State.Run.CheckpointSHA = sha
+	}
+	return sha, ""
+}
+
 // reviewFile is the review report of group id, relative to the worktree root.
 func (s *Session) reviewFile(id string) string {
 	return path.Join(".sdd", "features", s.F.Name, fmt.Sprintf(GroupReviewFile, id))
@@ -118,7 +149,7 @@ func (s *Session) worktree(ctx context.Context) (*workspace.Worktree, error) {
 	if err != nil {
 		return nil, err
 	}
-	wt.Exclude = []string{s.reviewsDir()}
+	wt.Exclude = s.exclude()
 	if created && s.run().Worktree != "" {
 		_ = s.record(journal.Event{Action: "worktree.repair", Status: journal.Info, Detail: "recreated " + s.run().Worktree + " from " + wt.Branch})
 	}

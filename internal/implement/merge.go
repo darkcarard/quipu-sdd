@@ -68,6 +68,7 @@ func Merge(ctx context.Context, s *Session) (Merged, error) {
 		return out, fmt.Errorf("branch %s not found, and its validated commit %s is not in %s: check out the branch it was merged into, or restore the branch with `git branch %s %s`", out.Branch, short(target), into, out.Branch, short(target))
 	}
 	wt := workspace.Open(s.worktreeDir(), out.Branch)
+	wt.Exclude = s.exclude()
 	if !wt.Exists() {
 		_, _ = repo.Run(ctx, "worktree", "prune") // forget a worktree whose directory is gone
 	} else {
@@ -80,6 +81,16 @@ func Merge(ctx context.Context, s *Session) (Merged, error) {
 		}
 	}
 
+	if !out.Already && s.Change == nil && f.OnBranch() {
+		// The specs and records travel with the branch: commit their last
+		// state there, so the merge brings them into the project.
+		if err := s.save(); err != nil {
+			return out, err
+		}
+		if _, note := s.CommitRecords(ctx, fmt.Sprintf("sdd(%s): records before the merge", f.Name)); note != "" {
+			return out, fmt.Errorf("could not commit the records on %s before merging: %s", out.Branch, note)
+		}
+	}
 	if !out.Already {
 		msg := fmt.Sprintf("Merge %s: %s", out.Branch, f.Title())
 		if out.FF, err = repo.Merge(ctx, out.Branch, msg); err != nil {

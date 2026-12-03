@@ -110,7 +110,47 @@ func (a *App) withLock(name string, fn func() error) error {
 }
 
 // Resolve maps an argument (name, original text or title) to a feature name.
-func (a *App) Resolve(arg string) (string, error) { return feature.Resolve(a.Layout, arg) }
+// A feature that lives on its branch but has no worktree here (removed by
+// hand, or a branch fetched on another machine) gets its worktree back.
+func (a *App) Resolve(arg string) (string, error) {
+	name, err := feature.Resolve(a.Layout, arg)
+	if !errors.Is(err, feature.ErrNotFound) {
+		return name, err
+	}
+	candidate := arg
+	if feature.ValidName(candidate) != nil {
+		if candidate, _ = feature.Slugify(arg); candidate == "" {
+			return name, err
+		}
+	}
+	if !a.restoreWorktree(candidate) {
+		return name, err
+	}
+	return feature.Resolve(a.Layout, candidate)
+}
+
+// restoreWorktree recreates the worktree of a feature whose records are on
+// its branch sdd/<name> (local, or the only remote one) and reports whether it did.
+func (a *App) restoreWorktree(name string) bool {
+	ctx := context.Background()
+	g := workspace.Git{Dir: a.Root}
+	branch := workspace.Branch(name)
+	records := ".sdd/features/" + name + "/state.json"
+	if _, err := g.Run(ctx, "cat-file", "-e", branch+":"+records); err != nil {
+		remote, rerr := g.Run(ctx, "for-each-ref", "--format=%(refname:short)", "refs/remotes/*/"+branch)
+		if rerr != nil || remote == "" || strings.Contains(remote, "\n") {
+			return false
+		}
+		if _, err := g.Run(ctx, "cat-file", "-e", remote+":"+records); err != nil {
+			return false
+		}
+		if _, err := g.Run(ctx, "branch", "--track", branch, remote); err != nil {
+			return false
+		}
+	}
+	_, _, err := workspace.Ensure(ctx, a.Root, a.Layout.WorktreeDir(name), name)
+	return err == nil && a.Layout.OnBranch(name)
+}
 
 // Load loads a feature by name, original text or title.
 func (a *App) Load(arg string) (*feature.Feature, error) {
@@ -234,6 +274,10 @@ type Summary struct {
 	Technical  string `json:"technical,omitempty"`
 	Plan       string `json:"plan,omitempty"`
 	Error      string `json:"error,omitempty"`
+	// Branch is set for a feature that lives on its branch until it is
+	// merged; Specs is its specs directory relative to the project root.
+	Branch string `json:"branch,omitempty"`
+	Specs  string `json:"specs,omitempty"`
 }
 
 func summarize(f *feature.Feature) Summary {
@@ -242,6 +286,10 @@ func summarize(f *feature.Feature) Summary {
 		Functional: string(f.Statuses[workflow.Functional]),
 		Technical:  string(f.Statuses[workflow.Technical]),
 		Plan:       string(f.Statuses[workflow.Plan]),
+		Specs:      f.SpecRel(),
+	}
+	if f.OnBranch() {
+		s.Branch = workspace.Branch(f.Name)
 	}
 	if f.Baseline() && !f.Files[workflow.Plan].Exists {
 		s.Plan = "n/a" // a baseline documents existing code: it has no plan
@@ -398,6 +446,11 @@ type Created struct {
 	Title   string `json:"title"`
 	File    string `json:"file"`
 	Next    string `json:"next"`
+	// Branch is set when the feature was created on its own branch, in
+	// Worktree; Note says why it was created in the project checkout instead.
+	Branch   string `json:"branch,omitempty"`
+	Worktree string `json:"worktree,omitempty"`
+	Note     string `json:"note,omitempty"`
 }
 
 // NewSpecInput describes `sdd spec new`.
@@ -483,13 +536,52 @@ func (a *App) create(ctx context.Context, name string, art workflow.Artifact, in
 		if err != nil {
 			return err
 		}
+		var branch, note string
+		if !f.Saved && art == workflow.Functional && !info.Baseline {
+			if branch, note, err = a.branchFirst(ctx, name); err != nil {
+				return err
+			}
+			if branch != "" {
+				if f, err = feature.Open(a.Layout, a.Config, name); err != nil {
+					return err
+				}
+			}
+		}
 		if _, err := f.Create(art, info, who, a.now()); err != nil {
 			return err
 		}
-		out = Created{Feature: f.Name, Title: f.Title(), File: f.Files[art].Rel, Next: f.Next()}
+		out = Created{Feature: f.Name, Title: f.Title(), File: f.Files[art].Rel, Next: f.Next(), Branch: branch, Note: note}
+		if branch != "" {
+			out.Worktree = filepath.ToSlash(filepath.Join(".sdd", "worktrees", name))
+		}
 		return nil
 	})
 	return out, err
+}
+
+// branchFirst creates the worktree and branch a new feature lives on until
+// it is merged (.sdd/worktrees/<f>, sdd/<f>, from the project checkout's
+// HEAD). Without a git repository with commits, the feature is created in the
+// project checkout and note says why.
+func (a *App) branchFirst(ctx context.Context, name string) (branch, note string, err error) {
+	wt, _, err := workspace.Ensure(ctx, a.Root, a.Layout.WorktreeDir(name), name)
+	switch {
+	case errors.Is(err, workspace.ErrNoCommits):
+		return "", "the repository has no commits yet, so the feature was created in the project checkout instead of on its own branch", nil
+	case err != nil && !a.isRepo(ctx):
+		return "", "not a git repository, so the feature was created in the project checkout instead of on its own branch", nil
+	case err != nil:
+		return "", "", err
+	}
+	if err := os.MkdirAll(filepath.Join(wt.Dir, ".sdd", "features", name), 0o755); err != nil {
+		return "", "", err
+	}
+	return wt.Branch, "", nil
+}
+
+func (a *App) isRepo(ctx context.Context) bool {
+	_, err := workspace.Git{Dir: a.Root}.Run(ctx, "rev-parse", "--git-dir")
+	return err == nil
 }
 
 // Approved is the result of an approval.
@@ -519,18 +611,10 @@ var ErrBlocked = feature.ErrBlocked
 
 // ApproveOptions tune an approval.
 type ApproveOptions struct {
-	// FromWorktree first copies the version of the artifact edited in the
-	// feature's worktree into the project checkout, then approves it.
-	FromWorktree bool
 	// Erratum confirms that a functional erratum of a merged feature that
 	// rewords FRs or ACs keeps their meaning (`--erratum`).
 	Erratum bool
 }
-
-// ErrWorktreeVersion is returned when the artifact was edited in the feature's
-// worktree and that version differs from the project checkout's, which is the
-// one approvals read.
-var ErrWorktreeVersion = errors.New("the worktree has another version")
 
 // Approve freezes an artifact. It is a human-only operation: it is not exposed to agents.
 func (a *App) Approve(ctx context.Context, arg string, art workflow.Artifact) (Approved, error) {
@@ -552,11 +636,6 @@ func (a *App) ApproveWith(ctx context.Context, arg string, art workflow.Artifact
 		f, err := feature.Load(a.Layout, a.Config, name)
 		if err != nil {
 			return err
-		}
-		if who.Agent == "" {
-			if f, err = a.worktreeVersion(ctx, f, art, opts.FromWorktree); err != nil {
-				return err
-			}
 		}
 		amendID, summary := "", f.DeltaSummary()
 		if c := f.Amending(); c != nil {
@@ -605,50 +684,6 @@ func (a *App) ApproveWith(ctx context.Context, arg string, art workflow.Artifact
 		return nil
 	})
 	return out, err
-}
-
-// worktreeVersion compares the artifact with the feature worktree's copy.
-// Approvals read the project checkout; a version edited in the worktree (it
-// differs from the branch's starting point) that is not the project's is
-// refused, or, with adopt, copied into the project checkout first.
-func (a *App) worktreeVersion(ctx context.Context, f *feature.Feature, art workflow.Artifact, adopt bool) (*feature.Feature, error) {
-	wtDir := a.Layout.WorktreeDir(f.Name)
-	rel := f.Files[art].Rel
-	wtContent, err := os.ReadFile(filepath.Join(wtDir, filepath.FromSlash(rel)))
-	if err != nil || f.Merged() {
-		if adopt {
-			return f, fmt.Errorf("--from-worktree: there is no %s in an open worktree of %s", rel, f.Name)
-		}
-		return f, nil // no worktree, or no copy of the file in it
-	}
-	if workflow.Hash(wtContent) == f.Files[art].Hash {
-		return f, nil
-	}
-	root := workspace.Git{Dir: a.Root}
-	base, err := root.Run(ctx, "merge-base", "HEAD", workspace.Branch(f.Name))
-	if err != nil {
-		return f, nil
-	}
-	if old, err := workspace.Open(a.Root, "").FileAt(ctx, base, rel); err == nil && workflow.Hash(old) == workflow.Hash(wtContent) {
-		return f, nil // the worktree still has the version it started from
-	}
-	if !adopt {
-		what := "the version that is already approved"
-		if f.Statuses[art] != workflow.StatusApproved {
-			what = "the project checkout's version"
-		}
-		flag := " --" + string(art)
-		cmd := "sdd spec approve " + f.Name + flag
-		if art == workflow.Plan {
-			cmd = "sdd plan approve " + f.Name
-		}
-		return f, fmt.Errorf("%w of %s: it was edited in .sdd/worktrees/%s, but approvals read the project checkout, so this would approve %s. Approve the worktree's version with `%s --from-worktree` (it is copied into the project checkout first), or discard the edit in the worktree",
-			ErrWorktreeVersion, rel, f.Name, what, cmd)
-	}
-	if err := state.WriteFileAtomic(f.Files[art].Path, wtContent, 0o644); err != nil {
-		return f, err
-	}
-	return feature.Load(a.Layout, a.Config, f.Name)
 }
 
 // Description is a feature's human-readable mapping.

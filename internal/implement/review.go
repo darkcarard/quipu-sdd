@@ -280,6 +280,9 @@ func Resume(ctx context.Context, s *Session, discard bool) (Resumed, error) {
 // Uncommitted changes block it unless force is set.
 func Clean(ctx context.Context, s *Session, force bool) (string, error) {
 	f := s.F
+	if s.Change == nil && f.OnBranch() {
+		return "", fmt.Errorf("%s lives in its worktree until it is merged (its specs and records are there): it cannot be removed. To repair it use `/sdd resume %s`; to abandon the feature, remove the worktree and the branch with git", f.Name, f.Name)
+	}
 	wt := workspace.Open(s.worktreeDir(), workspace.Branch(s.name()))
 	if !wt.Exists() {
 		_, _ = workspace.Git{Dir: f.Layout.Root}.Run(ctx, "worktree", "prune")

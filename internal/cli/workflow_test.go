@@ -11,6 +11,7 @@ import (
 
 	"github.com/darkcarard/quipu-sdd/internal/feature"
 	"github.com/darkcarard/quipu-sdd/internal/sddtest"
+	"github.com/darkcarard/quipu-sdd/internal/state"
 )
 
 // runAs runs the CLI with a fixed identity and clock.
@@ -37,9 +38,11 @@ func mustRun(t *testing.T, dir string, wantCode int, args ...string) string {
 	return out + errOut
 }
 
+// writeSpec writes one of the fixture feature's files where it lives: the
+// project checkout, or its worktree.
 func writeSpec(t *testing.T, dir, name, content string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, "specs", sddtest.Feature, name), []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(state.Layout{Root: dir}.SpecDir(sddtest.Feature), name), []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

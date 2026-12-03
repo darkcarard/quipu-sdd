@@ -14,6 +14,7 @@ import (
 
 	"github.com/darkcarard/quipu-sdd/internal/feature"
 	"github.com/darkcarard/quipu-sdd/internal/sddtest"
+	"github.com/darkcarard/quipu-sdd/internal/state"
 )
 
 func TestPromptCommand(t *testing.T) {
@@ -171,7 +172,7 @@ func TestPromptHookGroupReview(t *testing.T) {
 		t.Fatalf("approve G1: %+v", r)
 	}
 	contains(t, r.Specific.Context, "approved G1 of user-signup", "call task_next for user-signup", "approved G1")
-	journal, _ := os.ReadFile(filepath.Join(dir, ".sdd", "features", f, "journal.jsonl"))
+	journal, _ := os.ReadFile(state.Layout{Root: dir}.JournalFile(f))
 	for _, action := range []string{"group.revise", "group.approve"} {
 		if !journalHas(string(journal), action, "prompt") {
 			t.Errorf("%s must be journaled via prompt:\n%s", action, journal)
@@ -217,7 +218,7 @@ func TestPromptHookMergeFixAndDrop(t *testing.T) {
 	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Dropped fix F1 · user-signup") {
 		t.Errorf("drop F1: %+v", r)
 	}
-	journal, _ := os.ReadFile(filepath.Join(dir, ".sdd", "features", f, "journal.jsonl"))
+	journal, _ := os.ReadFile(state.Layout{Root: dir}.JournalFile(f))
 	for _, action := range []string{"fix.approve", "change.drop"} {
 		if !journalHas(string(journal), action, "prompt") {
 			t.Errorf("%s must be journaled via prompt", action)

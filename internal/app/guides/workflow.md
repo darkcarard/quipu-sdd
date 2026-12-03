@@ -1,6 +1,6 @@
 # Working with sdd
 
-This project uses `sdd` for Spec-Driven Development. Every change starts as a feature in `specs/<feature>/`: a functional spec (what and why), a technical spec (how), then a plan of small tasks, then the implementation. You draft and implement; `sdd` checks everything deterministically; the user approves each step.
+This project uses `sdd` for Spec-Driven Development. Every change starts as a feature in `specs/<feature>/`: a functional spec (what and why), a technical spec (how), then a plan of small tasks, then the implementation. A new feature lives on its own branch, in its worktree `.sdd/worktrees/<feature>/` (specs, records and code), until it is merged: edit its files at the paths `spec_new` and `status` give, never in the project checkout. You draft and implement; `sdd` checks everything deterministically; the user approves each step.
 
 How to work:
 - Use the `sdd` MCP tools (`status`, `guide`, `spec_new`, `plan_new`, `lint`, `sync_check`, `trace`, and for implementation `task_next`, `task_done`, `group_verify`, and for merged features `fix_new`, `amend_open`). If they are not available, run the equivalent `sdd` commands in the shell (`sdd status`, `sdd guide <topic>`, `sdd spec new`, `sdd spec lint`, `sdd sync check`, `sdd trace`, `sdd task next|done`, `sdd group verify`).

@@ -169,7 +169,9 @@ If a source changes after approval, every artifact that depends on it becomes **
 | `sdd spec new <feature> --technical` | user or agent | Create `technical.md` from the template |
 | `sdd spec approve <feature> --technical` | **user** | Freeze the technical spec (lint + sync must pass) |
 
-Approvals read the project checkout (`specs/<feature>/`), never the feature's worktree. If the artifact was edited in the worktree and that version differs from the project's, `sdd spec approve` and `sdd plan approve` refuse instead of approving (or reporting "already approved" for) the other version; add `--from-worktree` to copy the worktree's version into the project checkout and approve it.
+**A feature lives on its own branch from `spec new` until it is merged.** In a git repository with commits, `spec new` creates the worktree `.sdd/worktrees/<feature>` on branch `sdd/<feature>` (from the project checkout's `HEAD`), and the specs, the plan, the records (`.sdd/features/<feature>/`) and later the code all live there; every approval commits the specs and records on that branch. The project checkout's branch does not change until `/sdd merge`, so nothing Quipu commits lands on `main` or on an unrelated branch. `sdd status` shows each feature's branch, and `spec_new`/`status` give the agent the paths in the worktree. Without git (or before the first commit) the feature is created in the project checkout and the output says why. Baseline features (adoption) and features created before v0.7 stay in the project checkout.
+
+A worktree that is gone (removed by hand, or a branch fetched on another machine) is recreated from the branch by the next command that names the feature, with the records of the branch's last commit. `/sdd clean` refuses to remove the worktree of a feature that is not merged yet, since its specs and records live there.
 
 The drafting loop:
 1. The agent calls `guide` for the guidelines and the template, and `spec_new` if the artifact does not exist yet.
@@ -208,7 +210,7 @@ Validation (deterministic):
 
 | Command | Who | Purpose |
 |---|---|---|
-| `sdd implement <feature>` | user | Create (or repair) the worktree `.sdd/worktrees/<feature>` on branch `sdd/<feature>` from the current `HEAD`, and start the first group. The repository needs at least one commit |
+| `sdd implement <feature>` | user or agent | Start the first group in the feature's worktree (`.sdd/worktrees/<feature>`, branch `sdd/<feature>`; created or repaired from the current `HEAD` for features that do not have one yet). The repository needs at least one commit |
 | `/sdd-implement <feature>` | user → agent | Work through the group's tasks with `task_next` / `task_done`, then `group_verify` |
 | `sdd task next <feature>` / `sdd task done <feature> [--summary "…"]` | agent | CLI forms of the MCP tools |
 | `sdd group verify <feature>` | agent | CLI form of `group_verify` |
@@ -217,7 +219,7 @@ Validation (deterministic):
 | `sdd approve [<group>\|<feature>]` | **user** | Approve the group under review; the agent's next `task_next` starts the next group |
 | `sdd revise [<group>\|<feature>] -m "<feedback>"` | **user** | Send the group back with feedback; the agent gets it from `task_next` |
 | `sdd resume <feature> [--discard] [--force-unlock]` | **user** | Repair state after an interruption (see [TRACEABILITY.md](TRACEABILITY.md)) |
-| `sdd clean <feature> [--force]` | **user** | Remove the worktree; the branch and its commits are kept, and the next command that needs the worktree recreates it |
+| `sdd clean <feature> [--force]` | **user** | Remove the worktree of a merged feature, or of a feature created before v0.7 (the branch and its commits are kept, and the next command that needs the worktree recreates it). A feature on its branch keeps its worktree until it is merged |
 
 For each group:
 1. `task_next` returns the next pending task, or the one still in progress after an interruption: its description, `files`, `done_when`, `verify`, the text of every FR and AC it covers, the worktree path and the language profile `.sdd/profiles/<language>.md`. To keep the agent's context small, the profile's content goes only with the first task of each group and with a resumed task; other tasks get its path. The task becomes `in-progress`.
@@ -272,7 +274,7 @@ The verification commands run with the project's own shell (`sh -c`, or `cmd /C`
 
 The report records the verdict, who validated and when, the branch commit, the approved hash of every artifact, the integration output, every consistency problem, the groups with their commits, and the full traceability matrix. It links `deep-review.md` when one exists.
 
-After validation, `sdd merge <feature>` (or just `sdd merge` when only one feature is validated) merges `sdd/<feature>` into the branch checked out in the project, whatever directory it runs from: a fast-forward when possible, otherwise a merge commit; a merge with conflicts is aborted and nothing changes. It refuses if the branch moved since validation or the worktree has uncommitted changes. Then it removes the worktree (the branch is kept: delete it with `git branch -d` when you no longer need it), records the merge in `state.json` and the journal, and commits the feature's records. To merge your own way (a pull request, a rebase), do it and then run `sdd merge <feature>` anyway: when the validated work is already in the checked-out branch (even if `sdd/<feature>` was deleted), it merges nothing and only records the merge, removes the worktree and commits the records. `sdd clean` succeeds when there is no worktree left.
+After validation, `sdd merge <feature>` (or just `sdd merge` when only one feature is validated) merges `sdd/<feature>` into the branch checked out in the project, whatever directory it runs from: a fast-forward when possible, otherwise a merge commit; a merge with conflicts is aborted and nothing changes. It refuses if the branch moved since validation or the worktree has uncommitted code changes. For a feature on its branch, the records are committed there first (validation already commits its report there, so the branch can also be merged as a pull request and recorded afterwards with `sdd merge`), and the merge brings the specs and records into the project. Then it removes the worktree (the branch is kept: delete it with `git branch -d` when you no longer need it), records the merge in `state.json` and the journal, and commits the feature's records. To merge your own way (a pull request, a rebase), do it and then run `sdd merge <feature>` anyway: when the validated work is already in the checked-out branch (even if `sdd/<feature>` was deleted), it merges nothing and only records the merge, removes the worktree and commits the records. `sdd clean` succeeds when there is no worktree left.
 
 ### Errata after the merge
 
@@ -365,7 +367,7 @@ sdd init [--agent claude|generic] [--check] [--force] | version | status [<featu
 sdd adopt --context
 sdd feature describe <feature> [--title "<title>"] [--description "<text>"]
 sdd spec new [--technical|--baseline]|lint|approve
-sdd plan new <feature> | plan approve <feature> [--from-worktree]
+sdd plan new <feature> | plan approve <feature>
 sdd implement | resume | clean <feature>
 sdd fix new <feature> <AC-###>... --title "<defect>" | fix approve|drop <feature> <F#>
 sdd amend <feature> --title "<change>" | amend drop <feature> <A#>
