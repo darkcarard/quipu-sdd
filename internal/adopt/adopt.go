@@ -134,6 +134,10 @@ func isDoc(f string) bool {
 	return false
 }
 
+// IsTestPath reports whether a slash-separated path names a test file, by
+// its name (foo_test.go, test_foo.py, foo.spec.ts, …) or a test directory.
+func IsTestPath(f string) bool { return isTest(f) }
+
 func isTest(f string) bool {
 	if testFileRe.MatchString(path.Base(f)) {
 		return true

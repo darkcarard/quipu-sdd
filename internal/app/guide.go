@@ -18,7 +18,7 @@ import (
 var guides embed.FS
 
 // GuideTopics are the topics `sdd guide` serves.
-var GuideTopics = []string{"workflow", "functional", "technical", "plan", "implement", "adopt", "change"}
+var GuideTopics = []string{"workflow", "functional", "technical", "plan", "implement", "adopt", "change", "quick"}
 
 // RouterTopics map each agent subcommand of the Claude Code plugin's `/sdd`
 // skill (served as guide topic `sdd-<subcommand>`) to the guide its steps
@@ -26,6 +26,7 @@ var GuideTopics = []string{"workflow", "functional", "technical", "plan", "imple
 var RouterTopics = map[string]string{
 	"spec": "functional", "tech": "technical", "plan": "plan", "implement": "implement",
 	"change": "change", "adopt": "adopt", "expert-review": "", "deep-review": "",
+	"do": "", "quick": "quick",
 }
 
 // upcoming are guide topics that arrive with a later milestone.
@@ -66,6 +67,8 @@ func (a *App) Guide(topic, arg string) (string, error) {
 			return "", err
 		}
 		return string(b) + "\n## This feature\n\n" + FormatDetail(d), nil
+	case "quick":
+		return a.quickGuide(arg)
 	case "implement":
 		b, err := guides.ReadFile("guides/implement.md")
 		if err != nil || arg == "" {

@@ -87,7 +87,7 @@ func TestImplementWorkflowCLI(t *testing.T) {
 		"covers AC-001 (FR-001)", "Review as a senior go engineer", "Project guardrails: CLAUDE.md", ".sdd/features/user-signup/reviews/G1.md", "`/sdd approve G1`")
 	mustRun(t, dir, ExitUsage, "review", "G1", "--context", "--diff")
 	contains(t, mustRun(t, dir, ExitError, "approve", "G2"), "no feature being implemented has G2 as its current group")
-	contains(t, mustRun(t, dir, ExitUsage, "revise", "G1"), "feedback is required", `usage: sdd revise [<group> | <feature>] -m "<feedback>"`)
+	contains(t, mustRun(t, dir, ExitUsage, "revise", "G1"), "feedback is required", `usage: sdd revise [<group> | <feature> | <Q#>] -m "<feedback>"`)
 	contains(t, mustRun(t, dir, ExitOK, "revise", "G1", "-m", "Add a doc comment"), "G1 is back in progress", "`/sdd implement user-signup`")
 	contains(t, mustRun(t, dir, ExitOK, "task", "next", sddtest.Feature), "The user asked for changes:", "Add a doc comment")
 	mustRun(t, dir, ExitOK, "group", "verify", sddtest.Feature)

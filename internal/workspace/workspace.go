@@ -26,6 +26,7 @@ type Trailers struct {
 	Tasks     []string
 	Covers    []string
 	Review    string // the group whose review report the commit holds
+	Quick     string // a quick change's ID (Q3): its commit belongs to no feature
 	RunID     string
 }
 
@@ -44,6 +45,7 @@ func (t Trailers) String() string {
 	line("SDD-Tasks", strings.Join(t.Tasks, ", "))
 	line("SDD-Covers", strings.Join(t.Covers, ", "))
 	line("SDD-Review", t.Review)
+	line("SDD-Quick", t.Quick)
 	line("SDD-Run", t.RunID)
 	return sb.String()
 }

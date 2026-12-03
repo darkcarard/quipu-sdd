@@ -124,6 +124,7 @@ This document writes them as `/sdd-spec`; in Codex they are `$sdd-spec`. Re-runn
 | `adopt_context` | An inventory of an existing project for `/sdd-adopt` | `sdd adopt --context` |
 | `fix_new` | Open a fix of a merged or baseline feature and write its record | `sdd fix new` |
 | `amend_open` | Open an amendment of a merged feature | `sdd amend` |
+| `quick_new` | Open a quick change (`Q#`) on its own worktree; `group_verify`, `status` and `trace` take its `Q#` | `sdd quick new` |
 
 ## State Machine
 
@@ -326,6 +327,26 @@ Sync levels, each applied as soon as its artifacts exist:
 
 The deep review ("does the code actually satisfy AC-003?") is done by the agent from `review_context`. It only produces a report and never blocks a gate.
 
+## Quick Changes
+
+Not every change needs a spec. A **quick change** is a small change that no spec describes and that changes no specified behavior: a refactor, a dependency bump, configuration, logging, messages, docs, cleanup. It runs as one verified commit on its own branch, and the user's approval merges it. `/sdd do "<request>"` lets the agent propose the route for a request (quick change, fix, amendment, feature or erratum) and agree on it with you; `/sdd quick "<request>"` takes this lane directly. The agent judges the size up front; `sdd` checks it with numbers afterwards.
+
+| Command | Who | Purpose |
+|---|---|---|
+| `/sdd do "<request>"` | user → agent | Propose a route for the request and, once agreed, follow it |
+| `/sdd quick "<request>"` | user → agent | Make the change as a quick change |
+| `sdd quick new "<title>"` | agent | Open `Q#`: record `.sdd/quick/Q#.json`, worktree `.sdd/worktrees/quick-Q#` on branch `sdd/quick-Q#` from the project's `HEAD` (MCP `quick_new`) |
+| `sdd quick verify <Q#>` | agent | Escalation checks, then build, lint and test; on success one commit `chore(quick): Q# <title>` with an `SDD-Quick` trailer (MCP `group_verify` with the `Q#`; also `sdd group verify Q#`) |
+| `sdd review <Q#> [--diff \| --no-open]` | **user** | The change's commit, verification results and diff (side by side in your editor, as for a group) |
+| `sdd approve <Q#>` | **user** | Approve it and merge `sdd/quick-Q#` into the branch checked out in the project (fast-forward, else a merge commit; a conflicting merge is aborted), remove its worktree and commit its record |
+| `sdd revise <Q#> -m "<feedback>"` | **user** | Send it back to the agent with feedback |
+| `sdd quick drop <Q#> [--force]` | **user** | Close it without merging: the worktree is removed, the branch kept |
+| `sdd status [<Q#>]` · `sdd trace <Q#>` · `sdd quick list` | anyone | Quick changes in progress (in `sdd status`), one of them, or all |
+
+The escalation checks refuse the change, with the route to take instead, when it changes more than `limits.quick_max_files` files (5) or `limits.quick_max_lines` lines (150), not counting test files; edits `specs/` or `.sdd/`; or edits or removes a line with `covers:` (deleting a test that has one included): a specified behavior is changing, so it is a fix, an amendment or a feature. New tests are fine. After `limits.max_fix_attempts` failed verifications it stops and you decide (`revise` or `drop`).
+
+Quick changes have no technical spec, so their commands come from `commands:` in `sdd.yaml`; an empty one uses the command the approved technical specs agree on. Once merged, `sdd trace <ID>` lists under `quick:` the quick changes that touched the files of the ID's commits. Records and journal (`.sdd/quick/journal.jsonl`) live in the project checkout and are committed on approval and drop.
+
 ## Adopting an Existing Project (brownfield)
 
 The four phases above assume new code. A project that already has code first records **what exists** as baseline specs, without changing the code, and then adds new work as ordinary features on top.
@@ -371,7 +392,8 @@ sdd plan new <feature> | plan approve <feature>
 sdd implement | resume | clean <feature>
 sdd fix new <feature> <AC-###>... --title "<defect>" | fix approve|drop <feature> <F#>
 sdd amend <feature> --title "<change>" | amend drop <feature> <A#>
-sdd review | approve | revise [<group>|<fix>|<feature>]   ·   sdd merge [<feature>]
+sdd quick new "<title>" | quick verify <Q#> | quick drop <Q#> [--force] | quick list
+sdd review | approve | revise [<group>|<fix>|<Q#>|<feature>]   ·   sdd merge [<feature>]
                                   (review: --diff | --no-open | --context)
 sdd task next|done <feature> · sdd group verify <feature>        (used by the agent)
 sdd validate <feature>

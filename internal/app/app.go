@@ -779,6 +779,7 @@ func (a *App) Trace(ctx context.Context, arg string) ([]trace.Entry, error) {
 	if len(out) == 0 {
 		return nil, fmt.Errorf("%s is not defined in any feature spec or plan", arg)
 	}
+	a.linkQuick(ctx, out)
 	return out, nil
 }
 

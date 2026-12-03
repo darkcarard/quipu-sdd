@@ -69,6 +69,7 @@ func (a *App) commands() []command {
 		{name: "plan", summary: "Create and approve the implementation plan", run: (*App).runPlan},
 		{name: "amend", summary: "Change a merged feature's behavior through its specs and a short plan (open, drop)", run: (*App).runAmend},
 		{name: "fix", summary: "Fix a merged feature's code against an existing AC (new, approve, drop)", run: (*App).runFix},
+		{name: "quick", summary: "Small changes no spec describes: one verified commit, approved and merged (new, verify, drop, list)", run: (*App).runQuick},
 		{name: "implement", summary: "Start implementing a feature in its isolated worktree", run: (*App).runImplement},
 		{name: "task", summary: "Get the next task or finish the current one (used by the agent)", run: (*App).runTask},
 		{name: "group", summary: "Verify and commit the current group (used by the agent)", run: (*App).runGroup},
