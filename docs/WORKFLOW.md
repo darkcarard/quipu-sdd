@@ -304,7 +304,7 @@ Not every change needs a spec. A **quick change** is a small change that no spec
 | `sdd quick new "<title>"` | agent | Open `Q#`: record `.sdd/quick/Q#.json`, worktree `.sdd/worktrees/quick-Q#` on branch `sdd/quick-Q#` from the project's `HEAD` (MCP `quick_new`) |
 | `sdd quick verify <Q#>` | agent | Escalation checks, then build, lint and test; on success one commit `chore(quick): Q# <title>` with an `SDD-Quick` trailer (MCP `group_verify` with the `Q#`; also `sdd group verify Q#`) |
 | `/sdd review <Q#> [--diff \| --no-open]` | **user** | The change's commit, verification results and diff (side by side in your editor, as for a group) |
-| `/sdd approve <Q#>` | **user** | Approve it and merge `sdd/quick-Q#` into the branch checked out in the project (fast-forward, else a merge commit; a conflicting merge is aborted), remove its worktree and commit its record |
+| `/sdd approve <Q#>` | **user** | Approve it and merge `sdd/quick-Q#` into the branch checked out in the project (fast-forward, else a merge commit; a conflicting merge is aborted), remove its worktree and its branch, and commit its record |
 | `/sdd revise <Q#> <feedback>` | **user** | Send it back to the agent with feedback |
 | `/sdd drop <Q#> [--force]` | **user** | `sdd quick drop <Q#>`: close it without merging: the worktree is removed, the branch kept |
 | `sdd status [<Q#>]` · `sdd trace <Q#>` · `sdd quick list` | anyone | Quick changes in progress (in `sdd status`), one of them, or all |

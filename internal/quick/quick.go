@@ -365,7 +365,9 @@ type Approved struct {
 	SHA     string
 	FF      bool
 	Removed bool
-	Warning string
+	// BranchDeleted: the branch, merged, was deleted with the worktree.
+	BranchDeleted bool
+	Warning       string
 }
 
 // Approve accepts a verified quick change and merges its branch into the
@@ -417,6 +419,12 @@ func Approve(ctx context.Context, e Env, c *Change) (Approved, error) {
 			out.Warning = fmt.Sprintf("the worktree was kept: %v", err)
 		} else {
 			out.Removed = true
+		}
+	}
+	if !wt.Exists() {
+		// Its commit is in the project's branch now: `branch -d` refuses otherwise.
+		if _, err := repo.Run(ctx, "branch", "-d", c.Branch); err == nil {
+			out.BranchDeleted = true
 		}
 	}
 	return out, c.save(e.Layout)

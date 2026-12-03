@@ -97,6 +97,9 @@ func TestQuickLane(t *testing.T) {
 	if _, err := os.Stat(wt); !os.IsNotExist(err) {
 		t.Error("the worktree was not removed")
 	}
+	if !strings.Contains(r.Reason, "removed its worktree and its branch") || git("branch", "--list", "sdd/quick-Q1") != "" {
+		t.Errorf("the merged branch was not deleted: %s", r.Reason)
+	}
 	contains(t, git("log", "--format=%s%n%b", "-2"), "chore(quick): record Q1 approved", "chore(quick): Q1 Rename the helper", "SDD-Quick: Q1")
 	if s := git("status", "--porcelain"); s != "" {
 		t.Errorf("records left uncommitted:\n%s", s)
@@ -160,5 +163,5 @@ func TestQuickChangeInTheTrace(t *testing.T) {
 	if strings.Contains(mustRun(t, dir, ExitOK, "trace", "AC-003"), "quick:") {
 		t.Error("AC-003's files were not touched by Q1")
 	}
-	contains(t, mustRun(t, dir, ExitOK, "trace", "Q1"), "Quick change Q1: Comment the user type  [merged]", "Files:    internal/signup/user.go", "Merged:   into main")
+	contains(t, mustRun(t, dir, ExitOK, "trace", "Q1"), "Quick change Q1: Comment the user type  [merged]", "Files:    internal/signup/user.go", "Merged:   into main", "by Ada <ada@example.com>")
 }
