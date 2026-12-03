@@ -43,6 +43,7 @@ func (s *Session) fixing() bool { return s.Change != nil && s.Change.Kind == sta
 var (
 	coversLine = regexp.MustCompile(`(?i)covers:\s*(.*)`)
 	coversID   = regexp.MustCompile(`\b(?:([a-z0-9]+(?:-[a-z0-9]+)*)/)?(AC-\d{3})\b`)
+	anyID      = regexp.MustCompile(`\b(?:([a-z0-9]+(?:-[a-z0-9]+)*)/)?((?:FR|NFR|AC)-\d{3})\b`)
 )
 
 // fixProblems runs the checks a fix must pass besides build, lint and test

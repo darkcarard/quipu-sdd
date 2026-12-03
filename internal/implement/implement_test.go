@@ -492,3 +492,36 @@ func TestReviewReport(t *testing.T) {
 		t.Errorf("approve without a report: %+v %v", a, err)
 	}
 }
+
+// TestMovedCoversNeedTheirFeature: a group that moves a `covers:` line out of
+// another feature's tests must qualify its IDs before the group is committed.
+func TestMovedCoversNeedTheirFeature(t *testing.T) {
+	ctx := context.Background()
+	p := setup(t)
+	g := workspace.Git{Dir: p.l.Root}
+	os.MkdirAll(filepath.Join(p.l.Root, "old"), 0o755)
+	os.WriteFile(filepath.Join(p.l.Root, "old", "store_test.go"), []byte("package old\n\n// covers: FR-001, AC-001\nfunc TestStore() {}\n"), 0o644)
+	g.Run(ctx, "add", "old")
+	if _, err := g.Run(ctx, "commit", "-q", "-m", "feat(store): G1 Store\n\nSDD-Feature: store"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Start(ctx, p.session(user)); err != nil {
+		t.Fatal(err)
+	}
+	p.next()
+	p.write("old/store_test.go", "package old\n")
+	p.write("internal/signup/user.go", "package signup\n")
+	p.write("internal/signup/user_test.go", "package signup\n\n// covers: AC-001, FR-001\nfunc TestStore() {}\n")
+	if d, err := TaskDone(ctx, p.session(agent), "moved"); err != nil || !d.Passed {
+		t.Fatalf("TaskDone: %v %+v", err, d)
+	}
+	v, err := GroupVerify(ctx, p.session(agent))
+	if err != nil || v.Passed || len(v.Problems) != 1 ||
+		!strings.Contains(v.Problems[0], "internal/signup/user_test.go:3: `covers: AC-001, FR-001` comes from store's tests (old/store_test.go:3): qualify the IDs as `covers: store/AC-001, store/FR-001`") {
+		t.Fatalf("GroupVerify: %v %+v", err, v)
+	}
+	p.write("internal/signup/user_test.go", "package signup\n\n// covers: store/AC-001, store/FR-001\nfunc TestStore() {}\n")
+	if v, err := GroupVerify(ctx, p.session(agent)); err != nil || !v.Passed {
+		t.Fatalf("GroupVerify after qualifying: %v %+v", err, v)
+	}
+}

@@ -674,8 +674,9 @@ type Verified struct {
 	Commit   string
 	Subject  string
 	Results  []verify.Result
-	// Problems are the failed checks of a fix (specs untouched, regression
-	// test, size), besides the commands.
+	// Problems are failed checks besides the commands: those of a fix (specs
+	// untouched, regression test, size) and `covers:` lines moved from
+	// another feature's tests without its qualifier.
 	Problems []string
 	Next     string
 }
@@ -730,6 +731,12 @@ func GroupVerify(ctx context.Context, s *Session) (Verified, error) {
 			return out, err
 		}
 	}
+	moved, err := s.movedCovers(ctx, wt, g.BaseSHA)
+	if err != nil {
+		_, _ = jr.End(started, journal.Failed, journal.Event{Detail: err.Error()})
+		return out, err
+	}
+	out.Problems = append(out.Problems, moved...)
 	out.Results, out.Passed = results, ok && len(out.Problems) == 0
 	g.Verification = verify.Summary(results)
 	if len(out.Problems) > 0 {
