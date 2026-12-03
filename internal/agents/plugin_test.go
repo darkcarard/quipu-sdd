@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -81,5 +82,37 @@ func TestPluginManifests(t *testing.T) {
 	}
 	if !strings.Contains(string(reviewer), strings.TrimSuffix(PluginTools, "*")+"review_context") {
 		t.Errorf("sdd-reviewer must be allowed the plugin's review_context tool")
+	}
+}
+
+func TestV06Settings(t *testing.T) {
+	hook := `"hooks":{"PreToolUse":[{"hooks":[{"command":"sdd hook pre-tool-use","type":"command"}],"matcher":"Bash"}]}`
+	cases := []struct {
+		name, json string
+		want       bool
+	}{
+		{"as written", `{` + hook + `,"permissions":{"allow":["mcp__sdd__*"],"deny":["Bash(sdd approve *)","Bash(sdd amend drop *)"]}}`, true},
+		{"before the hook", `{"permissions":{"allow":["mcp__sdd__*"],"deny":["Bash(sdd approve *)"]}}`, true},
+		{"a rule of the user's", `{"permissions":{"allow":["mcp__sdd__*","Bash(go test *)"]}}`, false},
+		{"another setting", `{"model":"opus","permissions":{"allow":["mcp__sdd__*"]}}`, false},
+		{"another hook", `{"hooks":{"PreToolUse":[{"hooks":[{"command":"lint","type":"command"}],"matcher":"Bash"}]}}`, false},
+		{"not json", `{`, false},
+	}
+	for _, c := range cases {
+		if got := v06Settings([]byte(c.json)) != ""; got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestObsoleteSaysWhatToRemove(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, ".claude"), 0o755)
+	os.WriteFile(filepath.Join(dir, ".mcp.json"), []byte(`{"mcpServers":{"sdd":{"command":"sdd"},"db":{"command":"db"}}}`), 0o644)
+	os.WriteFile(filepath.Join(dir, ".claude/settings.local.json"), []byte(`{"enabledMcpjsonServers":["sdd","db"]}`), 0o644)
+	got := Obsolete(dir)
+	want := []Old{{".mcp.json", `remove its "sdd" server`}, {".claude/settings.local.json", `remove "sdd" from its enabledMcpjsonServers`}}
+	if !slices.Equal(got, want) {
+		t.Errorf("Obsolete = %v, want %v", got, want)
 	}
 }

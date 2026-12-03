@@ -221,7 +221,7 @@ func (a *App) runInit(_ context.Context, args []string) error {
 
 	// sdd's own files: sdd.yaml, .sdd/.gitignore, templates and profiles.
 	own := []agents.File{
-		{Path: rel(a.Dir, l.ConfigFile()), Content: []byte(config.DefaultYAML())},
+		agents.OwnFile(rel(a.Dir, l.ConfigFile()), []byte(config.DefaultYAML())),
 		{Path: rel(a.Dir, l.GitignoreFile()), Content: []byte(state.Gitignore)},
 	}
 	missingTemplates, err := templates.Missing(l.TemplatesDir(), l.ProfilesDir())
@@ -247,15 +247,19 @@ func (a *App) runInit(_ context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		incomplete := a.report(results)
-		if slices.Contains(chosen, "claude") && a.reportObsolete() {
-			incomplete = true
+		todo := a.report(results)
+		if slices.Contains(chosen, "claude") {
+			todo.obsolete = a.reportObsolete()
 		}
 		for _, p := range missingTemplates {
 			fmt.Fprintf(a.Stdout, "missing  %s\n", rel(a.Dir, p))
 		}
-		if incomplete || len(missingTemplates) > 0 {
-			fmt.Fprintln(a.Stdout, "\nRun `sdd init` (with the same --agent) to create what is missing.")
+		todo.missing = todo.missing || len(missingTemplates) > 0
+		if steps := todo.steps(*agent); len(steps) > 0 {
+			fmt.Fprintln(a.Stdout, "\nTo finish:")
+			for i, st := range steps {
+				fmt.Fprintf(a.Stdout, "  %d. %s\n", i+1, st)
+			}
 			return errFailed
 		}
 		fmt.Fprintln(a.Stdout, "Everything is in place.")
@@ -312,9 +316,43 @@ var agentReady = map[string]string{
 	"generic": "AGENTS.md explains the workflow to your agent (experimental: frozen at v0.6). Register `sdd mcp` (stdio) as an MCP server if your agent supports it.",
 }
 
-// report prints install results and returns whether anything needs attention.
-func (a *App) report(results []agents.Result) bool {
-	attention := false
+// initTodo is what `sdd init --check` found still to do.
+type initTodo struct {
+	missing  bool     // files `sdd init` would create
+	snippets bool     // existing files to complete by hand
+	differ   bool     // existing files that differ from this version's
+	earlier  []string // files an earlier sdd wrote, unchanged: delete them
+	obsolete bool     // v0.6 files the plugin replaces
+}
+
+// steps says what to do, in order.
+func (t initTodo) steps(agent string) []string {
+	var out []string
+	if t.obsolete {
+		out = append(out, "Do what each line marked obsolete says.")
+	}
+	if len(t.earlier) > 0 {
+		out = append(out, fmt.Sprintf("Delete %s (sdd will write the new version).", strings.Join(t.earlier, " and ")))
+	}
+	if t.snippets {
+		out = append(out, "Add the snippets above to the files marked kept.")
+	}
+	if t.differ {
+		out = append(out, "The other files marked kept differ from this version's: keep yours, or delete them to get the new ones.")
+	}
+	if t.missing || len(t.earlier) > 0 || t.differ {
+		cmd := "sdd init"
+		if agent != "" {
+			cmd += " --agent " + agent
+		}
+		out = append(out, fmt.Sprintf("Run `%s` to create what is missing.", cmd))
+	}
+	return out
+}
+
+// report prints install results and returns what still needs doing.
+func (a *App) report(results []agents.Result) initTodo {
+	var todo initTodo
 	for _, r := range results {
 		switch r.Status {
 		case agents.Created:
@@ -322,27 +360,34 @@ func (a *App) report(results []agents.Result) bool {
 		case agents.Present:
 			fmt.Fprintf(a.Stdout, "ok       %s\n", r.File.Path)
 		case agents.Missing:
-			attention = true
+			todo.missing = true
 			fmt.Fprintf(a.Stdout, "missing  %s\n", r.File.Path)
 		case agents.Kept:
-			attention = true
+			if r.Earlier != "" {
+				todo.earlier = append(todo.earlier, r.File.Path)
+				fmt.Fprintf(a.Stdout, "kept     %s (written by %s and unchanged: delete it and run `sdd init` again to get the new one)\n", r.File.Path, r.Earlier)
+				continue
+			}
 			fmt.Fprintf(a.Stdout, "kept     %s (exists; not modified)\n", r.File.Path)
-			if r.File.Snippet != "" {
+			if r.File.Snippet == "" {
+				todo.differ = true
+			} else {
+				todo.snippets = true
 				for _, line := range strings.Split(r.File.Snippet, "\n") {
 					fmt.Fprintf(a.Stdout, "         %s\n", line)
 				}
 			}
 		}
 	}
-	return attention
+	return todo
 }
 
 // reportObsolete lists the v0.6 Claude Code files the plugin replaces and
 // returns whether there were any. They are never deleted here.
 func (a *App) reportObsolete() bool {
 	old := agents.Obsolete(a.Dir)
-	for _, p := range old {
-		fmt.Fprintf(a.Stdout, "obsolete %s (from sdd v0.6; the Quipu plugin replaces it: delete it)\n", p)
+	for _, o := range old {
+		fmt.Fprintf(a.Stdout, "obsolete %s (from sdd v0.6; the Quipu plugin replaces it: %s)\n", o.Path, o.Action)
 	}
 	return len(old) > 0
 }

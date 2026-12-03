@@ -163,6 +163,11 @@ func TestInitReportsV06ClaudeFiles(t *testing.T) {
 		".claude/skills/mine/SKILL.md":       "mine",
 		".claude/agents/sdd-reviewer.md":     "old",
 		".mcp.json":                          `{"mcpServers":{"sdd":{"command":"sdd","args":["mcp"]}}}`,
+		".claude/settings.local.json":        `{"enabledMcpjsonServers":["sdd"]}`,
+		// What sdd v0.6 wrote, unchanged.
+		".claude/settings.json": `{"hooks":{"PreToolUse":[{"hooks":[{"command":"sdd hook pre-tool-use","type":"command"}],"matcher":"Bash"}]},` +
+			`"permissions":{"allow":["mcp__sdd__*"],"deny":["Bash(sdd spec approve *)","Bash(sdd approve *)","Bash(sdd merge *)"]}}`,
+		"sdd.yaml": "framework_version: 1\n",
 	}
 	for p, c := range old {
 		os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755)
@@ -174,7 +179,13 @@ func TestInitReportsV06ClaudeFiles(t *testing.T) {
 		t.Errorf("check with v0.6 files: exit %d", code)
 	}
 	contains(t, out, "obsolete .claude/skills/sdd-spec/ (from sdd v0.6", "obsolete .claude/skills/sdd-review/", "obsolete .claude/agents/sdd-reviewer.md",
-		`obsolete .mcp.json (its "sdd" server)`)
+		"obsolete .mcp.json (from sdd v0.6; the Quipu plugin replaces it: delete it (the sdd server is all it has))",
+		"obsolete .claude/settings.local.json (from sdd v0.6; the Quipu plugin replaces it: delete it (that setting is all it has))",
+		"ok       sdd.yaml", "kept     .claude/settings.json (written by sdd v0.6 and unchanged: delete it",
+		"To finish:\n  1. Do what each line marked obsolete says.\n  2. Delete .claude/settings.json (sdd will write the new version).\n  3. Run `sdd init --agent claude` to create what is missing.")
+	if strings.Contains(out, "extraKnownMarketplaces") {
+		t.Errorf("no snippet for a settings file that can be deleted:\n%s", out)
+	}
 	if strings.Contains(out, "skills/mine") {
 		t.Errorf("a skill of the user's own is not obsolete:\n%s", out)
 	}

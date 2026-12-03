@@ -20,13 +20,14 @@ One entry point: everything is `/sdd …` in Claude Code. This release changes h
 - The `Next:` lines in `sdd`'s output name the `/sdd …` commands to type in Claude Code.
 - `sdd clean` refuses to remove the worktree of a feature that is not merged yet (its specs and records live there).
 - `sdd resume --discard` keeps the records committed on the branch.
+- `sdd init --check` ends with a numbered "To finish" list, recognizes a `.claude/settings.json` that an earlier sdd wrote (delete it rather than editing it by hand), and no longer reports a customized `sdd.yaml` as something to fix.
 
 ### Removed
 - The v0.6 Claude Code skills (`/sdd-spec`, `/sdd-plan`, …), `.claude/agents/sdd-reviewer.md` and the `sdd` entry in `.mcp.json`: the plugin replaces them. There are no aliases.
 - `sdd spec approve --from-worktree` / `sdd plan approve --from-worktree`: there is one copy of each artifact.
 
 ### Upgrading a project
-- Install the new binary (`go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`), then in each project run `sdd init --agent claude --check`. It reports the `.claude/settings.json` entries to add by hand (the marketplace, the plugin, the `mcp__plugin_quipu_sdd__*` allow rule, the new deny rule for `sdd quick drop`) and lists the v0.6 files the plugin replaces as `obsolete`: delete them (`.claude/skills/sdd-*/`, `.claude/agents/sdd-reviewer.md`, the `sdd` server in `.mcp.json`). Each person installs the plugin: `claude plugin install quipu@quipu-sdd --scope project`, then restarts Claude Code.
+- Install the new binary (`go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`), then in each project run `sdd init --agent claude --check` and do what its "To finish" list says. It lists the v0.6 files the plugin replaces as `obsolete` (`.claude/skills/sdd-*/`, `.claude/agents/sdd-reviewer.md`, the `sdd` server in `.mcp.json` and `"sdd"` in `enabledMcpjsonServers` of `.claude/settings.local.json`), each with what to do: delete the file, or only the sdd entry when it holds other things. If `.claude/settings.json` is still what v0.6 wrote, it says so: delete it and run `sdd init --agent claude` to write the new one; otherwise it prints the entries to add by hand (the marketplace, the plugin, the `mcp__plugin_quipu_sdd__*` allow rule, the new deny rule for `sdd quick drop`). Each person installs the plugin: `claude plugin install quipu@quipu-sdd --scope project`, then restarts Claude Code.
 - Features created before v0.7 keep their layout (specs and records in the project checkout) and continue as before; new features start on their branch.
 - Add `commands:` to `sdd.yaml` if you want quick changes in a project whose technical specs disagree on the commands (a project without the section uses the technical specs' ones).
 - Codex and Antigravity projects need nothing new.

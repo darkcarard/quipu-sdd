@@ -33,7 +33,7 @@ claude plugin install quipu@quipu-sdd --scope project
 
 To test the plugin from this clone before it is released, skip the install and start Claude Code with `claude --plugin-dir ~/Development/quipu-sdd/plugin` in the steps below.
 
-**Upgrade check.** In a project set up by v0.6, `sdd init --check` must list `.claude/skills/sdd-*`, `.claude/agents/sdd-reviewer.md` and the `sdd` server in `.mcp.json` as `obsolete`, and change nothing.
+**Upgrade check.** In a project set up by v0.6, `sdd init --agent claude --check` must list `.claude/skills/sdd-*`, `.claude/agents/sdd-reviewer.md`, the `sdd` server in `.mcp.json` and `"sdd"` in `enabledMcpjsonServers` of `.claude/settings.local.json` as `obsolete`, say that an unchanged v0.6 `.claude/settings.json` can be deleted, end with a numbered "To finish" list, and change nothing. After following the list, `--check` reports everything in place.
 
 ## 2. Open Claude Code
 Run `claude`. At the start of the session the plugin's `SessionStart` hook stays silent when the binary and plugin versions match (install an older `sdd` to see the warning). Check:
