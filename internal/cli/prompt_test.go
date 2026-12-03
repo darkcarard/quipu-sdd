@@ -289,3 +289,14 @@ func TestPromptFromARemovedWorktree(t *testing.T) {
 		t.Fatalf("second drop: %+v", r)
 	}
 }
+
+// TestPromptCommandIsTheFirstLine: lines after a human action are a comment,
+// never arguments; revise keeps them as feedback.
+func TestPromptCommandIsTheFirstLine(t *testing.T) {
+	dir, _ := quickProject(t)
+	mustRun(t, dir, ExitOK, "quick", "new", "Comment")
+	_, r := typePrompt(t, dir, "/sdd drop Q1\nQ2 too, and --force")
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Dropped quick change Q1") || !strings.Contains(r.Reason, "only the first line is the command") {
+		t.Fatalf("drop: %+v", r)
+	}
+}

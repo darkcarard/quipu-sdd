@@ -105,6 +105,14 @@ func (a *App) runUserPromptSubmit(ctx context.Context, input []byte) []byte {
 	if err != nil {
 		return blockReply(fmt.Sprintf("✘ /sdd %s: %v", action, err))
 	}
+	// Only revise takes more than a line (its feedback): any other action is
+	// the first line, and what follows it is a comment, never arguments.
+	var ignored bool
+	if action != "revise" {
+		if line, more, multi := strings.Cut(rest, "\n"); multi {
+			rest, ignored = strings.TrimSpace(line), strings.TrimSpace(more) != ""
+		}
+	}
 	pl, err := planPrompt(p, action, rest)
 	if err != nil {
 		return blockReply(fmt.Sprintf("✘ /sdd %s: %v", action, err))
@@ -120,6 +128,9 @@ func (a *App) runUserPromptSubmit(ctx context.Context, input []byte) []byte {
 		pl.handBack = groupsPending(p, pl.feature)
 	}
 	head := "✔ " + pl.done
+	if ignored {
+		body += "\n\nnote: only the first line is the command; the lines after it were not used"
+	}
 	if !pl.handBack {
 		return blockReply(lead(head, body))
 	}
