@@ -176,6 +176,21 @@ func validatedProject(t *testing.T) (string, string, func(args ...string) string
 		}
 		mustRun(t, dir, ExitOK, "task", "done", sddtest.Feature)
 		contains(t, mustRun(t, dir, ExitOK, "group", "verify", sddtest.Feature), "sdd review "+id)
+		if id == "G3" {
+			// An erratum approved while G3 awaits review commits records on top of
+			// G3's commit; revising G3 must keep them out of its new commit.
+			fn := filepath.Join(wt, "specs", sddtest.Feature, "functional.md")
+			b, _ := os.ReadFile(fn)
+			os.WriteFile(fn, []byte(strings.Replace(string(b), "- A visitor signs up from the landing page.", "- A visitor signs up from the home page.", 1)), 0o644)
+			mustRun(t, dir, ExitOK, "spec", "approve", sddtest.Feature, "--functional", "--erratum")
+			mustRun(t, dir, ExitOK, "revise", id, "-m", "add a comment")
+			os.WriteFile(filepath.Join(wt, "internal/mail/mail.go"), []byte("// Package mail sends mail.\npackage mail\n"), 0o644)
+			contains(t, mustRun(t, dir, ExitOK, "group", "verify", sddtest.Feature), "sdd review "+id)
+			if files := git("diff", "--name-only", "sdd/user-signup~1", "sdd/user-signup"); files != "internal/mail/mail.go\ninternal/mail/mail_test.go" {
+				t.Errorf("revised G3 commit holds:\n%s", files)
+			}
+			contains(t, git("log", "--format=%s", "-3", "sdd/user-signup"), "sdd(user-signup): approve an erratum to the functional spec")
+		}
 		contains(t, mustRun(t, wt, ExitOK, "review", id), "Group "+id, "`/sdd approve "+id+"`")
 		if id != "G2" {
 			contains(t, mustRun(t, wt, ExitOK, "approve", id), "approved "+id)

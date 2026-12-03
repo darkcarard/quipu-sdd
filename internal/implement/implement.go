@@ -775,6 +775,16 @@ func GroupVerify(ctx context.Context, s *Session) (Verified, error) {
 		trailers.Amendment = s.Change.ID
 	}
 	msg := workspace.CommitMessage(out.Subject, trailers)
+	if s.Change == nil && s.F.OnBranch() {
+		// An approval while the group was open (an erratum, a re-approved
+		// plan) committed records after its base: keep them out of its commit.
+		base, err := wt.Hoist(ctx, g.BaseSHA, "sdd("+f.Name+"): ")
+		if err != nil {
+			_, _ = jr.End(started, journal.Failed, journal.Event{Detail: err.Error()})
+			return out, err
+		}
+		g.BaseSHA = base
+	}
 	sha, err := wt.Squash(ctx, g.BaseSHA, msg)
 	if err != nil {
 		_, _ = jr.End(started, journal.Failed, journal.Event{Detail: err.Error()})

@@ -218,6 +218,45 @@ func (w *Worktree) Checkpoint(ctx context.Context, message string) (string, erro
 	return w.Head(ctx)
 }
 
+// Hoist moves the commits after base whose subject starts with prefix (the
+// records commits that approvals make on a feature's branch while a group is
+// open) below the group's other commits: it replays them on base in a
+// temporary worktree and returns the new base, or base when there are none.
+// The branch itself is not touched: squashing onto the new base leaves the
+// group's commit with only the group's changes.
+func (w *Worktree) Hoist(ctx context.Context, base, prefix string) (string, error) {
+	out, err := w.git.Run(ctx, "log", "--reverse", "--format=%H %s", base+"..HEAD")
+	if err != nil {
+		return "", err
+	}
+	var picks []string
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		sha, subject, _ := strings.Cut(line, " ")
+		if sha != "" && strings.HasPrefix(subject, prefix) {
+			picks = append(picks, sha)
+		}
+	}
+	if len(picks) == 0 {
+		return base, nil
+	}
+	tmp, err := os.MkdirTemp("", "sdd-hoist-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(tmp)
+	dir := filepath.Join(tmp, "wt")
+	if _, err := w.git.Run(ctx, "worktree", "add", "--quiet", "--detach", dir, base); err != nil {
+		return "", err
+	}
+	defer func() { _, _ = w.git.Run(context.WithoutCancel(ctx), "worktree", "remove", "--force", dir) }()
+	t := Git{Dir: dir}
+	if _, err := t.Run(ctx, append([]string{"cherry-pick", "--allow-empty", "--keep-redundant-commits"}, picks...)...); err != nil {
+		_, _ = t.Run(context.WithoutCancel(ctx), "cherry-pick", "--abort")
+		return "", fmt.Errorf("move the records commits below the group: %w", err)
+	}
+	return t.Run(ctx, "rev-parse", "HEAD")
+}
+
 // Squash stages every change, then replaces all commits after base with one
 // commit carrying message, and returns its SHA.
 func (w *Worktree) Squash(ctx context.Context, base, message string) (string, error) {
