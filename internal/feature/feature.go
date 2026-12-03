@@ -69,7 +69,8 @@ type Feature struct {
 	WordingOnly bool
 }
 
-// List returns the names of every feature in the project (from specs/ and .sdd/features/), sorted.
+// List returns the names of every feature in the project (from specs/ and
+// .sdd/features/, and the features that live in their worktree), sorted.
 func List(l state.Layout) ([]string, error) {
 	seen := map[string]bool{}
 	for _, dir := range []string{l.SpecsDir(), l.FeaturesDir()} {
@@ -85,6 +86,9 @@ func List(l state.Layout) ([]string, error) {
 				seen[e.Name()] = true
 			}
 		}
+	}
+	for _, n := range l.BranchFeatures() {
+		seen[n] = true
 	}
 	names := make([]string, 0, len(seen))
 	for n := range seen {
@@ -118,6 +122,22 @@ func Load(l state.Layout, cfg config.Config, name string) (*Feature, error) {
 	return f, nil
 }
 
+// rel is path relative to the project root, slash-separated: specs/<f>/…, or
+// .sdd/worktrees/<f>/specs/<f>/… for a feature that lives on its branch.
+func (f *Feature) rel(path string) string {
+	if r, err := filepath.Rel(f.Layout.Root, path); err == nil {
+		return filepath.ToSlash(r)
+	}
+	return filepath.ToSlash(path)
+}
+
+// SpecRel is the feature's specs directory relative to the project root.
+func (f *Feature) SpecRel() string { return f.rel(f.Layout.SpecDir(f.Name)) }
+
+// OnBranch reports whether the feature lives on its branch sdd/<feature>
+// (in its worktree) until it is merged.
+func (f *Feature) OnBranch() bool { return f.Layout.OnBranch(f.Name) }
+
 // reload re-reads the artifacts and recomputes statuses and the effective phase.
 func (f *Feature) reload() error {
 	f.Files = map[workflow.Artifact]*File{}
@@ -126,7 +146,7 @@ func (f *Feature) reload() error {
 	current := map[workflow.Artifact]string{}
 	for _, a := range workflow.Artifacts() {
 		path := filepath.Join(f.Layout.SpecDir(f.Name), FileName(a))
-		file := &File{Path: path, Rel: filepath.ToSlash(filepath.Join("specs", f.Name, FileName(a)))}
+		file := &File{Path: path, Rel: f.rel(path)}
 		b, err := os.ReadFile(path)
 		switch {
 		case err == nil:
@@ -466,11 +486,11 @@ func (f *Feature) Next() string {
 	edit := func(a workflow.Artifact) string {
 		switch f.Statuses[a] {
 		case workflow.StatusStale:
-			return fmt.Sprintf("reconcile specs/%s/%s with %s, then the user re-approves it with `%s`", n, FileName(a), f.changedSources(a), ApproveCommand(n, a))
+			return fmt.Sprintf("reconcile %s with %s, then the user re-approves it with `%s`", f.Files[a].Rel, f.changedSources(a), ApproveCommand(n, a))
 		case workflow.StatusModified:
-			return fmt.Sprintf("review the edits to specs/%s/%s, then the user re-approves it with `%s`", n, FileName(a), ApproveCommand(n, a))
+			return fmt.Sprintf("review the edits to %s, then the user re-approves it with `%s`", f.Files[a].Rel, ApproveCommand(n, a))
 		}
-		return fmt.Sprintf("edit specs/%s/%s until `sdd spec lint %s` passes, then the user approves it with `%s`", n, FileName(a), n, ApproveCommand(n, a))
+		return fmt.Sprintf("edit %s until `sdd spec lint %s` passes, then the user approves it with `%s`", f.Files[a].Rel, n, ApproveCommand(n, a))
 	}
 	switch f.Phase {
 	case workflow.FunctionalDrafting:

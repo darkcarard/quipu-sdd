@@ -119,7 +119,7 @@ func (a *App) Guide(topic, arg string) (string, error) {
 		}
 		fmt.Fprintf(&sb, "- Phase: %s\n", d.Phase)
 		for _, art := range d.Artifacts {
-			line := fmt.Sprintf("- `specs/%s/%s`: %s", d.Name, art.File, art.Status)
+			line := fmt.Sprintf("- `%s/%s`: %s", d.Specs, art.File, art.Status)
 			if art.Linted {
 				line += fmt.Sprintf(" (lint: %d errors, %d warnings)", art.Errors, art.Warnings)
 			}

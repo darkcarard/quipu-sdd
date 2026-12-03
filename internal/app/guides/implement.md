@@ -16,7 +16,7 @@ The implementation starts with `sdd implement <feature>` (the user types `/sdd i
 
 ## Rules
 
-- Work only inside the worktree path that `task_next` gives you. Never edit the main checkout, and never edit the specs or the plan while implementing (that makes them stale and stops the implementation).
+- Work only inside the worktree path that `task_next` gives you. Never edit the project checkout, and never edit the specs or the plan while implementing (that makes them stale and stops the implementation).
 - Do not commit, amend, rebase or switch branches in the worktree: sdd owns the history.
 - Keep to the task's declared files where you can; every other changed file is reported to the user in the review.
 - Follow the language profile and the project's existing conventions.

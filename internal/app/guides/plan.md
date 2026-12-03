@@ -4,7 +4,7 @@ The plan turns the two approved specs into ordered groups of small tasks. Each g
 
 ## How to draft it
 
-1. Both specs must be approved; `status` tells you. Create the file with `plan_new` if it does not exist (it stamps the hashes of the specs it is based on; do not edit them), then read `specs/<feature>/plan.md`, both specs and the coverage checklist below.
+1. Both specs must be approved; `status` tells you. Create the file with `plan_new` if it does not exist (it stamps the hashes of the specs it is based on; do not edit them), then read `plan.md` in the feature's specs directory (see "This feature"), both specs and the coverage checklist below.
 2. Look at the code base to decide which files each task touches.
 3. Propose the groups (titles, layers, order) to the user before writing every task.
 4. Write the plan. After every edit, call `lint` for the feature and fix every error: it checks numbering, dependencies, task fields, file limits, coverage and the layers.

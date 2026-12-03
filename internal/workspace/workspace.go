@@ -333,10 +333,19 @@ func (w *Worktree) FileAt(ctx context.Context, rev, path string) ([]byte, error)
 }
 
 // Reset discards every uncommitted change (except under Exclude) and moves
-// the branch to sha.
+// the branch to sha. Paths under Exclude keep their content, tracked or not.
 func (w *Worktree) Reset(ctx context.Context, sha string) error {
-	if _, err := w.git.Run(ctx, "reset", "--hard", sha); err != nil {
-		return err
+	if len(w.Exclude) == 0 {
+		if _, err := w.git.Run(ctx, "reset", "--hard", sha); err != nil {
+			return err
+		}
+	} else {
+		if _, err := w.git.Run(ctx, "reset", "--soft", sha); err != nil {
+			return err
+		}
+		if _, err := w.git.Run(ctx, append([]string{"restore", "--source=" + sha, "--staged", "--worktree"}, w.pathspec()...)...); err != nil {
+			return err
+		}
 	}
 	args := []string{"clean", "-fd"}
 	for _, p := range w.Exclude {

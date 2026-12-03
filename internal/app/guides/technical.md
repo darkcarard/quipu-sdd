@@ -4,7 +4,7 @@ A technical spec says **how** the approved functional spec will be built. It can
 
 ## How to draft it
 
-1. Create the file with `spec_new` (with `technical: true`) if it does not exist, then read `specs/<feature>/technical.md` and the approved `specs/<feature>/functional.md`.
+1. Create the file with `spec_new` (with `technical: true`) if it does not exist, then read `technical.md` and the approved `functional.md` in the feature's specs directory (the paths under "This feature").
 2. Study the existing code base before proposing a design: its language, layout, conventions, and its real build, lint and test commands.
 3. Propose the architecture and components to the user and agree on the significant decisions before writing them down.
 4. Fill in the frontmatter: `language` selects the profile `.sdd/profiles/<language>.md` (read it if it exists), and `commands` must be the project's real commands: `build`, `lint` and `test` are required; `integration` runs the integration tests (leave it empty only if there are none, and tell the user).

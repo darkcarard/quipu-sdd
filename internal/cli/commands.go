@@ -92,7 +92,7 @@ func (a *App) runMCP(ctx context.Context, args []string) error {
 const specUsage = `sdd spec new <feature or "Free text title"> [--name <feature>] [--title "<title>"] [--description "<text>"] [--baseline]
        sdd spec new <feature> --technical
        sdd spec lint [<feature>]
-       sdd spec approve <feature> --functional|--technical [--from-worktree] [--erratum]`
+       sdd spec approve <feature> --functional|--technical [--erratum]`
 
 func (a *App) runSpec(ctx context.Context, args []string) error {
 	if len(args) == 0 {
@@ -177,7 +177,6 @@ func (a *App) runSpecApprove(ctx context.Context, args []string) error {
 	fs := a.newFlagSet("spec approve")
 	functional := fs.Bool("functional", false, "approve functional.md")
 	technical := fs.Bool("technical", false, "approve technical.md")
-	fromWT := fs.Bool("from-worktree", false, "approve the version edited in the feature's worktree (copied into the project checkout first)")
 	erratum := fs.Bool("erratum", false, "confirm that an erratum of a merged feature that rewords FRs or ACs keeps their meaning")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
@@ -191,9 +190,9 @@ func (a *App) runSpecApprove(ctx context.Context, args []string) error {
 		art = workflow.Technical
 	}
 	if len(pos) != 1 || art == "" {
-		return a.usageErr("sdd spec approve <feature> --functional|--technical [--from-worktree] [--erratum]")
+		return a.usageErr("sdd spec approve <feature> --functional|--technical [--erratum]")
 	}
-	return a.approve(ctx, pos[0], art, app.ApproveOptions{FromWorktree: *fromWT, Erratum: *erratum})
+	return a.approve(ctx, pos[0], art, app.ApproveOptions{Erratum: *erratum})
 }
 
 // approve freezes an artifact and reports the outcome. Approvals are human-only:
@@ -235,7 +234,7 @@ func (a *App) approve(ctx context.Context, arg string, art workflow.Artifact, op
 }
 
 const planUsage = `sdd plan new <feature>
-       sdd plan approve <feature> [--from-worktree]`
+       sdd plan approve <feature>`
 
 func (a *App) runPlan(ctx context.Context, args []string) error {
 	if len(args) == 0 {
@@ -244,10 +243,6 @@ func (a *App) runPlan(ctx context.Context, args []string) error {
 	switch args[0] {
 	case "new", "approve":
 		fs := a.newFlagSet("plan " + args[0])
-		var fromWT *bool
-		if args[0] == "approve" {
-			fromWT = fs.Bool("from-worktree", false, "approve the version edited in the feature's worktree (copied into the project checkout first)")
-		}
 		pos, err := parseArgs(fs, args[1:])
 		if err != nil {
 			return err
@@ -256,7 +251,7 @@ func (a *App) runPlan(ctx context.Context, args []string) error {
 			return a.usageErr("sdd plan " + args[0] + " <feature>")
 		}
 		if args[0] == "approve" {
-			return a.approve(ctx, pos[0], workflow.Plan, app.ApproveOptions{FromWorktree: *fromWT})
+			return a.approve(ctx, pos[0], workflow.Plan, app.ApproveOptions{})
 		}
 		p, err := a.open()
 		if err != nil {

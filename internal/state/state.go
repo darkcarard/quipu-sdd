@@ -22,12 +22,12 @@ type Layout struct{ Root string }
 func (l Layout) ConfigFile() string         { return filepath.Join(l.Root, "sdd.yaml") }
 func (l Layout) GitignoreFile() string      { return filepath.Join(l.SDDDir(), ".gitignore") }
 func (l Layout) SpecsDir() string           { return filepath.Join(l.Root, "specs") }
-func (l Layout) SpecDir(f string) string    { return filepath.Join(l.SpecsDir(), f) }
+func (l Layout) SpecDir(f string) string    { return filepath.Join(l.Home(f), "specs", f) }
 func (l Layout) SDDDir() string             { return filepath.Join(l.Root, ".sdd") }
 func (l Layout) TemplatesDir() string       { return filepath.Join(l.SDDDir(), "templates") }
 func (l Layout) ProfilesDir() string        { return filepath.Join(l.SDDDir(), "profiles") }
 func (l Layout) FeaturesDir() string        { return filepath.Join(l.SDDDir(), "features") }
-func (l Layout) FeatureDir(f string) string { return filepath.Join(l.FeaturesDir(), f) }
+func (l Layout) FeatureDir(f string) string { return filepath.Join(l.Home(f), ".sdd", "features", f) }
 func (l Layout) StateFile(f string) string  { return filepath.Join(l.FeatureDir(f), "state.json") }
 func (l Layout) JournalFile(f string) string {
 	return filepath.Join(l.FeatureDir(f), "journal.jsonl")
@@ -41,6 +41,45 @@ func (l Layout) WorktreesDir() string        { return filepath.Join(l.SDDDir(), 
 func (l Layout) WorktreeDir(f string) string { return filepath.Join(l.WorktreesDir(), f) }
 func (l Layout) LocksDir() string            { return filepath.Join(l.SDDDir(), "locks") }
 func (l Layout) LockFile(f string) string    { return filepath.Join(l.LocksDir(), f+".lock") }
+
+// Home is the directory that holds feature f's specs and records
+// (specs/<f>, .sdd/features/<f>): the project checkout, or, for a feature
+// that lives on its branch until it is merged (created by sdd v0.7 or later),
+// its worktree. A feature the project checkout has (merged, baseline, or
+// created before v0.7) is always at home there.
+func (l Layout) Home(f string) string {
+	if f == "" {
+		return l.Root
+	}
+	if exists(filepath.Join(l.Root, "specs", f)) || exists(filepath.Join(l.Root, ".sdd", "features", f, "state.json")) {
+		return l.Root
+	}
+	if wt := l.WorktreeDir(f); exists(filepath.Join(wt, ".git")) {
+		return wt
+	}
+	return l.Root
+}
+
+// OnBranch reports whether feature f lives on its branch (see Home).
+func (l Layout) OnBranch(f string) bool { return l.Home(f) != l.Root }
+
+// BranchFeatures lists the features that live on their branch: worktrees
+// under .sdd/worktrees that hold their own feature's records.
+func (l Layout) BranchFeatures() []string {
+	entries, _ := os.ReadDir(l.WorktreesDir())
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() && l.OnBranch(e.Name()) && exists(filepath.Join(l.WorktreeDir(e.Name()), ".sdd", "features", e.Name())) {
+			out = append(out, e.Name())
+		}
+	}
+	return out
+}
+
+func exists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
 
 // Dirs returns every directory created by Init.
 func (l Layout) Dirs() []string {
