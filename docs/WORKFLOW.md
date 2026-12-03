@@ -41,9 +41,10 @@ Claude Code gets Quipu as a plugin, `quipu`, published by this repository's mark
 
 `sdd init --agent claude` writes only `.claude/settings.json`: the marketplace (`extraKnownMarketplaces`) and the plugin (`enabledPlugins`), `allow` for the plugin's MCP tools and for `sdd implement`/`sdd validate`, `deny` rules for the human-only commands (`Bash(sdd approve *)` and the like; deny rules take precedence over any allow rule) and the guard hook on the Bash tool. The guard stays in the project settings so that it holds for anyone who has not installed the plugin yet.
 
-Each person on the project installs the plugin once (Claude Code registers the marketplace from the settings but does not install plugins by itself):
+Each person on the project installs the plugin once: add the marketplace (once per machine; harmless if it is already there), then install the plugin:
 
 ```sh
+claude plugin marketplace add darkcarard/quipu-sdd
 claude plugin install quipu@quipu-sdd --scope project
 ```
 

@@ -27,6 +27,7 @@ git init
 go mod init example.com/demo
 sdd init --agent claude
 git add -A && git commit -m "init"   # features live on branches: the repository needs a commit
+claude plugin marketplace add darkcarard/quipu-sdd   # once per machine
 claude plugin install quipu@quipu-sdd --scope project
 ```
 `init` creates `sdd.yaml`, `.sdd/` (templates, the Go profile and its `.gitignore`) and `.claude/settings.json` (the marketplace and the plugin, `allow` for `mcp__plugin_quipu_sdd__*`, `deny` rules for the human-only commands, the guard hook). It must print the plugin install command.

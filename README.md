@@ -38,6 +38,7 @@ This repository is the only official source of Quipu (see [SECURITY.md](SECURITY
 ```sh
 cd your-project           # a git repository with at least one commit
 sdd init --agent claude   # sdd.yaml, .sdd/ and .claude/settings.json (declares the plugin); commit them
+claude plugin marketplace add darkcarard/quipu-sdd       # once per machine
 claude plugin install quipu@quipu-sdd --scope project   # once per person
 ```
 
