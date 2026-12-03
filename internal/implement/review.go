@@ -224,7 +224,7 @@ func Resume(ctx context.Context, s *Session, discard bool) (Resumed, error) {
 			return out, err
 		}
 		for _, ev := range open {
-			if _, err := jr.End(ev, journal.Failed, journal.Event{Actor: s.Who.Actor(), Detail: "interrupted; closed by sdd resume"}); err != nil {
+			if _, err := jr.End(ev, journal.Failed, journal.Event{Actor: s.Who.Actor(), Via: s.Who.Via, Detail: "interrupted; closed by sdd resume"}); err != nil {
 				return out, err
 			}
 			out.Reconciled = append(out.Reconciled, fmt.Sprintf("#%d %s", ev.Seq, ev.Action))

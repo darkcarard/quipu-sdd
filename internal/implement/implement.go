@@ -129,6 +129,9 @@ func (s *Session) record(ev journal.Event) error {
 	if ev.Actor == "" {
 		ev.Actor = s.Who.Actor()
 	}
+	if ev.Via == "" {
+		ev.Via = s.Who.Via
+	}
 	ev.RunID = s.run().RunID
 	ev.Phase = string(workflow.Implementing)
 	return s.F.Record(ev)
@@ -585,7 +588,7 @@ func TaskDone(ctx context.Context, s *Session, summary string) (Done, error) {
 	if err != nil {
 		return out, err
 	}
-	started, err := jr.Start(journal.Event{Actor: s.Who.Actor(), RunID: s.run().RunID, Phase: string(workflow.Implementing),
+	started, err := jr.Start(journal.Event{Actor: s.Who.Actor(), Via: s.Who.Via, RunID: s.run().RunID, Phase: string(workflow.Implementing),
 		Action: "task.verify", IDs: []string{t.ID}})
 	if err != nil {
 		return out, err
@@ -684,7 +687,7 @@ func GroupVerify(ctx context.Context, s *Session) (Verified, error) {
 	if err != nil {
 		return out, err
 	}
-	started, err := jr.Start(journal.Event{Actor: s.Who.Actor(), RunID: s.run().RunID, Phase: string(workflow.Implementing),
+	started, err := jr.Start(journal.Event{Actor: s.Who.Actor(), Via: s.Who.Via, RunID: s.run().RunID, Phase: string(workflow.Implementing),
 		Action: "group.verify", IDs: []string{g.ID}})
 	if err != nil {
 		return out, err

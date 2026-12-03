@@ -491,7 +491,7 @@ func Validate(ctx context.Context, f *feature.Feature, who feature.Identity, now
 	if err != nil {
 		return out, err
 	}
-	startedEv, err := jr.Start(journal.Event{Actor: who.Actor(), RunID: f.State.RunID, Phase: string(f.Phase), Action: "feature.validate"})
+	startedEv, err := jr.Start(journal.Event{Actor: who.Actor(), Via: who.Via, RunID: f.State.RunID, Phase: string(f.Phase), Action: "feature.validate"})
 	if err != nil {
 		return out, err
 	}
@@ -556,7 +556,7 @@ func removeLeftover(ctx context.Context, f *feature.Feature, wt *workspace.Workt
 	if err := workspace.Remove(ctx, f.Layout.Root, wt.Dir, false); err != nil {
 		return false, fmt.Sprintf("the leftover worktree was kept: %v", err)
 	}
-	_ = f.Record(journal.Event{Actor: who.Actor(), RunID: f.State.RunID, Phase: string(f.Phase), Action: "worktree.clean",
+	_ = f.Record(journal.Event{Actor: who.Actor(), Via: who.Via, RunID: f.State.RunID, Phase: string(f.Phase), Action: "worktree.clean",
 		Status: journal.Info, Detail: "removed the worktree of a merged feature"})
 	return true, ""
 }

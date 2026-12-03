@@ -42,6 +42,7 @@ An ID can be qualified with its feature (`sdd trace user-signup/AC-003`); unqual
 |---|---|
 | `seq` | Monotonic sequence number per feature |
 | `actor` | `user:<git user.email>` for CLI commands, `agent:<client>` for MCP calls (the client name the agent reports, e.g. `agent:claude-code`) |
+| `via` | How a person ran the action, when not from a terminal: `prompt` when it was typed as `/sdd <action>` in Claude Code and carried out by the `UserPromptSubmit` hook (`sdd hook user-prompt-submit`), outside the model. `log.md` shows it after the actor |
 | `action` | e.g. `feature.describe`, `spec.create`, `spec.approve`, `plan.create`, `plan.approve`, `task.start`, `task.done`, `group.verify`, `group.committed`, `group.approved`, `group.revise`, `feature.validate`, `feature.merge`, `worktree.clean`, and for fixes and amendments `fix.new`, `fix.approve`, `amend.open`, `change.start`, `change.validate`, `change.merge`, `change.drop` |
 | `status` | `started`, `completed`, `failed` (see write-ahead below) or `info` for standalone events |
 | `ref` | On `completed` or `failed`: the `seq` of the matching `started` event |

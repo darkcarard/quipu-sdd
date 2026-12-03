@@ -26,6 +26,9 @@ type Identity struct {
 	Name  string
 	Email string
 	Agent string // MCP client name, e.g. "claude-code"
+	// Via says how a person ran the action: "prompt" when the agent's prompt
+	// hook ran it from a typed /sdd command; empty for the CLI.
+	Via string
 }
 
 // Actor returns the journal actor: "agent:<client>", "user:<email>", or "user:<name>".
@@ -167,7 +170,7 @@ func (f *Feature) Create(a workflow.Artifact, info Info, who Identity, now time.
 		action = "plan.create"
 	}
 	if err := f.record(journal.Event{
-		Actor: who.Actor(), Phase: string(f.Phase), Action: action, Status: journal.Info,
+		Actor: who.Actor(), Via: who.Via, Phase: string(f.Phase), Action: action, Status: journal.Info,
 		Hashes: map[string]string{string(a): f.Files[a].Hash},
 		Detail: fmt.Sprintf("created %s from template (%q)", file.Rel, f.Title()),
 	}); err != nil {
@@ -272,7 +275,7 @@ func (f *Feature) Approve(a workflow.Artifact, who Identity, now time.Time) (dia
 		action = "plan.approve"
 	}
 	started, err := jr.Start(journal.Event{
-		Actor: who.Actor(), Phase: string(f.Phase), Action: action, IDs: []string{string(a)},
+		Actor: who.Actor(), Via: who.Via, Phase: string(f.Phase), Action: action, IDs: []string{string(a)},
 	})
 	if err != nil {
 		return nil, err
@@ -535,7 +538,7 @@ func (f *Feature) Describe(title, description *string, who Identity) (bool, erro
 	}
 	f.Saved = true
 	return true, f.record(journal.Event{
-		Actor: who.Actor(), Phase: string(f.Phase), Action: "feature.describe", Status: journal.Info,
+		Actor: who.Actor(), Via: who.Via, Phase: string(f.Phase), Action: "feature.describe", Status: journal.Info,
 		Detail: strings.Join(changes, "; "),
 	})
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"io"
 	"path/filepath"
 	"strings"
 
@@ -318,20 +317,25 @@ func (a *App) runValidate(ctx context.Context, args []string) error {
 	return nil
 }
 
-// runHook answers a PreToolUse hook (Claude Code, Codex, Antigravity): a Bash call that runs a
-// human-only command, even inside a wrapper, is denied. It needs no project.
-func (a *App) runHook(_ context.Context, args []string) error {
-	if len(args) != 1 || args[0] != "pre-tool-use" {
-		return a.usageErr("sdd hook pre-tool-use   (reads the hook's JSON on stdin)")
+// runHook answers the agent's hooks. pre-tool-use (Claude Code, Codex,
+// Antigravity): a Bash call that runs a human-only command, even inside a
+// wrapper, is denied; it needs no project. user-prompt-submit (Claude Code):
+// a prompt that starts with `/sdd <human action>` is carried out as the user.
+func (a *App) runHook(ctx context.Context, args []string) error {
+	if len(args) != 1 || (args[0] != "pre-tool-use" && args[0] != "user-prompt-submit") {
+		return a.usageErr("sdd hook pre-tool-use|user-prompt-submit   (reads the hook's JSON on stdin)")
 	}
-	if a.Stdin == nil {
-		return nil
-	}
-	in, err := io.ReadAll(io.LimitReader(a.Stdin, 1<<20))
-	if err != nil {
+	in, err := readHookInput(a.Stdin)
+	if err != nil || in == nil {
 		return err
 	}
-	if reply := agents.HookReply(in); reply != nil {
+	var reply []byte
+	if args[0] == "pre-tool-use" {
+		reply = agents.HookReply(in)
+	} else {
+		reply = a.runUserPromptSubmit(ctx, in)
+	}
+	if reply != nil {
 		_, err = a.Stdout.Write(reply)
 	}
 	return err

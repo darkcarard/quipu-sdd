@@ -41,7 +41,8 @@ type Event struct {
 	TS     time.Time         `json:"ts"`
 	Ref    int               `json:"ref,omitempty"` // for completed/failed: Seq of the started event
 	RunID  string            `json:"run_id,omitempty"`
-	Actor  string            `json:"actor"` // user:<email> | agent:<model> | system
+	Actor  string            `json:"actor"`         // user:<email> | agent:<model> | system
+	Via    string            `json:"via,omitempty"` // how a person ran it: "prompt" when typed as /sdd in the agent
 	Phase  string            `json:"phase,omitempty"`
 	Action string            `json:"action"` // e.g. spec.approved, task.run, group.committed
 	Status string            `json:"status"`
@@ -123,6 +124,9 @@ func (j *Journal) End(started Event, status string, ev Event) (Event, error) {
 	if ev.Actor == "" {
 		ev.Actor = started.Actor
 	}
+	if ev.Via == "" {
+		ev.Via = started.Via
+	}
 	if ev.RunID == "" {
 		ev.RunID = started.RunID
 	}
@@ -196,8 +200,12 @@ func RenderLog(feature string, events []Event) string {
 		if ev.Ref != 0 {
 			status = fmt.Sprintf("%s (#%d)", ev.Status, ev.Ref)
 		}
+		actor := ev.Actor
+		if ev.Via != "" {
+			actor += " (via " + ev.Via + ")"
+		}
 		fmt.Fprintf(&sb, "| %d | %s | %s | %s | %s | %s | %s | %s |\n",
-			ev.Seq, ev.TS.Format(time.RFC3339), cell(ev.Actor), cell(ev.Phase), cell(ev.Action),
+			ev.Seq, ev.TS.Format(time.RFC3339), cell(actor), cell(ev.Phase), cell(ev.Action),
 			status, cell(strings.Join(ev.IDs, ", ")), cell(ev.Detail))
 	}
 	return sb.String()
