@@ -26,7 +26,7 @@ var GuideTopics = []string{"workflow", "functional", "technical", "plan", "imple
 var RouterTopics = map[string]string{
 	"spec": "functional", "tech": "technical", "plan": "plan", "implement": "implement",
 	"change": "change", "adopt": "adopt", "expert-review": "", "deep-review": "",
-	"do": "", "quick": "quick",
+	"do": "", "quick": "quick", "help": "",
 }
 
 // upcoming are guide topics that arrive with a later milestone.

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
@@ -86,6 +88,7 @@ func (a *App) runUserPromptSubmit(ctx context.Context, input []byte) []byte {
 	if dir == "" {
 		dir = a.Dir
 	}
+	dir = existing(dir)
 	sub := &App{Dir: dir, Now: a.Now, DiffEnv: a.DiffEnv}
 	sub.Identity = func(ctx context.Context) (feature.Identity, error) {
 		var id feature.Identity
@@ -102,6 +105,14 @@ func (a *App) runUserPromptSubmit(ctx context.Context, input []byte) []byte {
 	if err != nil {
 		return blockReply(fmt.Sprintf("✘ /sdd %s: %v", action, err))
 	}
+	// Only revise takes more than a line (its feedback): any other action is
+	// the first line, and what follows it is a comment, never arguments.
+	var ignored bool
+	if action != "revise" {
+		if line, more, multi := strings.Cut(rest, "\n"); multi {
+			rest, ignored = strings.TrimSpace(line), strings.TrimSpace(more) != ""
+		}
+	}
 	pl, err := planPrompt(p, action, rest)
 	if err != nil {
 		return blockReply(fmt.Sprintf("✘ /sdd %s: %v", action, err))
@@ -111,14 +122,17 @@ func (a *App) runUserPromptSubmit(ctx context.Context, input []byte) []byte {
 	code := sub.Run(ctx, pl.argv)
 	body := strings.TrimRight(out.String(), "\n")
 	if code != ExitOK {
-		return blockReply("✘ " + pl.failed + "\n\n" + body)
+		return blockReply(lead("✘ "+pl.failed, body))
 	}
 	if pl.group != "" && pl.feature != "" && action == "approve" {
 		pl.handBack = groupsPending(p, pl.feature)
 	}
 	head := "✔ " + pl.done
+	if ignored {
+		body += "\n\nnote: only the first line is the command; the lines after it were not used"
+	}
 	if !pl.handBack {
-		return blockReply(head + "\n\n" + body)
+		return blockReply(lead(head, body))
 	}
 	var note string
 	if pl.quick != "" {
@@ -137,8 +151,30 @@ func (a *App) runUserPromptSubmit(ctx context.Context, input []byte) []byte {
 	})
 }
 
+// lead puts the result's Next line right under its first line: Claude Code
+// shows the whole reply in one color, so the next step must not hide at
+// the end of the details.
+func lead(head, body string) string {
+	lines := strings.Split(body, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		next, ok := strings.CutPrefix(lines[i], "Next: ")
+		if !ok {
+			continue
+		}
+		rest := strings.TrimSpace(strings.Join(append(lines[:i:i], lines[i+1:]...), "\n"))
+		if rest == "" {
+			return head + "\n→ Next: " + next
+		}
+		return head + "\n→ Next: " + next + "\n\n" + rest
+	}
+	if body == "" {
+		return head
+	}
+	return head + "\n\n" + body
+}
+
 func blockReply(reason string) []byte {
-	return jsonLine(map[string]any{"decision": "block", "reason": reason})
+	return jsonLine(map[string]any{"decision": "block", "reason": reason, "suppressOriginalPrompt": true})
 }
 
 func jsonLine(v any) []byte {
@@ -534,4 +570,17 @@ func readHookInput(r io.Reader) ([]byte, error) {
 		return nil, nil
 	}
 	return io.ReadAll(io.LimitReader(r, 1<<20))
+}
+
+// existing returns dir, or its nearest parent that still exists: the
+// session's directory may be a worktree that an approval or a drop removed.
+func existing(dir string) string {
+	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
+		if info, err := os.Stat(d); err == nil && info.IsDir() {
+			return d
+		}
+		if d == filepath.Dir(d) {
+			return dir
+		}
+	}
 }

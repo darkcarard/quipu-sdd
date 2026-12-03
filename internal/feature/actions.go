@@ -62,7 +62,7 @@ var (
 	// ErrBaselinePlan is returned when a plan is created or approved for a baseline feature.
 	ErrBaselinePlan = errors.New("a baseline feature has no plan: it documents code that already exists; create a new feature (with depends_on) for new work")
 	// ErrErratumIDs is returned when an edit to a merged feature's spec or plan changes its IDs.
-	ErrErratumIDs = errors.New("a merged feature only takes errata")
+	ErrErratumIDs = errors.New("an erratum keeps the IDs")
 	// ErrHumanOnly is returned when an agent attempts a human-only action.
 	ErrHumanOnly = errors.New("approvals are human-only: ask the user to run the approval command")
 )
@@ -251,7 +251,10 @@ func (f *Feature) Approve(a workflow.Artifact, who Identity, now time.Time) (dia
 	if amend != nil && a == workflow.Functional && amend.BaseTexts == nil {
 		amend.BaseTexts = f.baseTexts(amend) // keep the delta after this approval
 	}
-	erratum := f.Merged() && amend == nil
+	// Before the merge, an edit to a spec reopens its drafting phase unless
+	// the user confirms with --erratum (WordingOnly) that it only fixes
+	// wording: then it is an erratum, as after the merge.
+	erratum := (f.Merged() || f.WordingOnly) && amend == nil
 	f.Reworded = nil
 	if erratum {
 		if err := f.checkErratum(a); err != nil {
@@ -345,6 +348,9 @@ func (f *Feature) Approve(a workflow.Artifact, who Identity, now time.Time) (dia
 			amend.Phase, amend.SpecOnly = workflow.ChangeMerged, true
 		}
 	}
+	if erratum && !f.Merged() && f.Phase == workflow.Validated {
+		f.Phase = workflow.Implemented // the validation report covers the old specs
+	}
 	f.State.Phase = f.Phase
 	if err := f.Layout.Save(f.State); err != nil {
 		return fail(err.Error(), err)
@@ -358,7 +364,7 @@ func (f *Feature) Approve(a workflow.Artifact, who Identity, now time.Time) (dia
 		detail += "; spec-only, closed with no code changes"
 	}
 	if erratum {
-		detail += " (erratum of a merged feature)"
+		detail += " (erratum)"
 		if len(f.Reworded) > 0 {
 			detail += "; rewords " + strings.Join(f.Reworded, ", ")
 		}
@@ -415,6 +421,10 @@ func (f *Feature) checkErratum(a workflow.Artifact) error {
 	}
 	if len(removed) > 0 {
 		parts = append(parts, "removes "+strings.Join(removed, ", "))
+	}
+	if f.State.Merged == nil {
+		return fmt.Errorf("%w: this version of %s %s. Keep the IDs (retire one with ~~ instead of deleting it) to approve the edit as an erratum, or approve it without --erratum: the specs and plan derived from it are then reviewed and approved again",
+			ErrErratumIDs, FileName(a), strings.Join(parts, " and "))
 	}
 	return fmt.Errorf("%w: %s was merged into %s, and this version of %s %s. Keep the IDs (retire one with ~~ instead of deleting it) to approve the edit as an erratum; to change the behavior, open an amendment (`sdd amend %s --title \"<change>\"`) or describe it in a new feature with `depends_on: [%s]`",
 		ErrErratumIDs, f.Name, f.State.Merged.Into, FileName(a), strings.Join(parts, " and "), f.Name, f.Name)

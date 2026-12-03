@@ -281,7 +281,10 @@ func FormatQuickApproved(r QuickApproved) string {
 		how = "fast-forward"
 	}
 	fmt.Fprintf(&sb, "approved %s and merged it into %s (%s, %s)\n", r.ID, r.Into, how, ShortSHA(r.SHA))
-	if r.Removed {
+	switch {
+	case r.Removed && r.BranchDeleted:
+		sb.WriteString("removed its worktree and its branch\n")
+	case r.Removed:
 		sb.WriteString("removed its worktree (the branch is kept)\n")
 	}
 	if r.Warning != "" {
@@ -389,7 +392,11 @@ func (a *App) TraceQuick(ctx context.Context, id string) (string, error) {
 	var sb strings.Builder
 	sb.WriteString(FormatQuick(q))
 	if q.Merged != nil {
-		fmt.Fprintf(&sb, "Merged:   into %s at %s by %s\n", q.Merged.Into, ShortSHA(q.Merged.SHA), q.Merged.By)
+		by := q.Merged.By
+		if q.Approved != nil {
+			by = q.Approved.By // the user's name and email, as in a feature's approvals
+		}
+		fmt.Fprintf(&sb, "Merged:   into %s at %s by %s\n", q.Merged.Into, ShortSHA(q.Merged.SHA), by)
 	}
 	return sb.String(), nil
 }

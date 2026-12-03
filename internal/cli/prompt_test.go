@@ -59,12 +59,17 @@ type promptReply struct {
 // untouched) and its parsed form.
 func typePrompt(t *testing.T, dir, prompt string) (string, promptReply) {
 	t.Helper()
+	return typePromptAs(t, dir, prompt, func(context.Context) (feature.Identity, error) {
+		return feature.Identity{Name: "Ada", Email: "ada@example.com"}, nil
+	})
+}
+
+// typePromptAs is typePrompt with identity; nil reads it from git config.
+func typePromptAs(t *testing.T, dir, prompt string, identity func(context.Context) (feature.Identity, error)) (string, promptReply) {
+	t.Helper()
 	in, _ := json.Marshal(map[string]string{"prompt": prompt, "cwd": dir, "hook_event_name": "UserPromptSubmit"})
 	var out, errOut bytes.Buffer
-	a := &App{Dir: t.TempDir(), Stdin: bytes.NewReader(in), Stdout: &out, Stderr: &errOut,
-		Identity: func(context.Context) (feature.Identity, error) {
-			return feature.Identity{Name: "Ada", Email: "ada@example.com"}, nil
-		},
+	a := &App{Dir: t.TempDir(), Stdin: bytes.NewReader(in), Stdout: &out, Stderr: &errOut, Identity: identity,
 		Now: func() time.Time { return time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC) },
 	}
 	if code := a.Run(context.Background(), []string{"hook", "user-prompt-submit"}); code != ExitOK {
@@ -108,7 +113,7 @@ func TestPromptHookApprovesSpecs(t *testing.T) {
 		t.Errorf("plan not waiting: %+v", r)
 	}
 	_, r = typePrompt(t, dir, "/sdd approve")
-	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Approved functional spec · user-signup\n\n") ||
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Approved functional spec · user-signup\n→ Next: draft the technical spec with your agent (`/sdd tech user-signup`)") ||
 		!strings.Contains(r.Reason, "approved specs/user-signup/functional.md") {
 		t.Errorf("approve functional: %+v", r)
 	}
@@ -194,7 +199,7 @@ func TestPromptHookMergeFixAndDrop(t *testing.T) {
 	dir, _, git := validatedProject(t)
 	f := sddtest.Feature
 	_, r := typePrompt(t, dir, "/sdd merge")
-	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Merged\n\n") {
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Merged\n→ Next: nothing: sdd/user-signup was merged") {
 		t.Fatalf("merge: %+v", r)
 	}
 	contains(t, git("log", "-1", "--format=%s", "main"), "sdd(user-signup)")
@@ -252,5 +257,46 @@ func TestRouterSkillNamesEveryAction(t *testing.T) {
 	}
 	for _, a := range promptActions {
 		contains(t, string(b), "`"+a+"`")
+	}
+}
+
+func TestLeadPutsNextFirst(t *testing.T) {
+	cases := []struct{ body, want string }{
+		{"approved x\nphase: y\n\nNext: do z", "✔ A\n→ Next: do z\n\napproved x\nphase: y"},
+		{"Next: do z", "✔ A\n→ Next: do z"},
+		{"no next here", "✔ A\n\nno next here"},
+		{"", "✔ A"},
+	}
+	for _, c := range cases {
+		if got := lead("✔ A", c.body); got != c.want {
+			t.Errorf("lead(%q) = %q, want %q", c.body, got, c.want)
+		}
+	}
+}
+
+// TestPromptFromARemovedWorktree: the session's directory can be a worktree
+// that an earlier action removed; the hook then works from its parent.
+func TestPromptFromARemovedWorktree(t *testing.T) {
+	dir, _ := quickProject(t)
+	mustRun(t, dir, ExitOK, "quick", "new", "Gone")
+	gone := filepath.Join(dir, ".sdd", "worktrees", "quick-Q1", "internal")
+	_, r := typePromptAs(t, gone, "/sdd drop Q1", nil)
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Dropped quick change Q1") {
+		t.Fatalf("drop: %+v", r)
+	}
+	_, r = typePromptAs(t, gone, "/sdd drop Q1", nil)
+	if !strings.HasPrefix(r.Reason, "✘") || strings.Contains(r.Reason, "git config") {
+		t.Fatalf("second drop: %+v", r)
+	}
+}
+
+// TestPromptCommandIsTheFirstLine: lines after a human action are a comment,
+// never arguments; revise keeps them as feedback.
+func TestPromptCommandIsTheFirstLine(t *testing.T) {
+	dir, _ := quickProject(t)
+	mustRun(t, dir, ExitOK, "quick", "new", "Comment")
+	_, r := typePrompt(t, dir, "/sdd drop Q1\nQ2 too, and --force")
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Dropped quick change Q1") || !strings.Contains(r.Reason, "only the first line is the command") {
+		t.Fatalf("drop: %+v", r)
 	}
 }
