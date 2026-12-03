@@ -98,7 +98,7 @@ func ValidateChange(ctx context.Context, f *feature.Feature, c *state.Change, wh
 		}
 		out.Next = f.Next()
 	} else {
-		out.Next = fmt.Sprintf("fix the problems in %s, then run `sdd validate %s` again", out.Report, f.Name)
+		out.Next = fmt.Sprintf("fix the problems in %s, then run `/sdd validate %s` again", out.Report, f.Name)
 	}
 	return out, nil
 }

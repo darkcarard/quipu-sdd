@@ -1,0 +1,27 @@
+{
+  "description": "Quipu: run /sdd human actions (approve, revise, review, merge, resume, clean, drop) as the user, outside the model; check the sdd binary at session start",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sdd hook user-prompt-submit",
+            "timeout": 300
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sdd hook session-start 0.7.0 2>/dev/null || echo '{\"systemMessage\":\"Quipu: this plugin needs the sdd binary 0.7 or later. Install it with: go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest\"}'",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

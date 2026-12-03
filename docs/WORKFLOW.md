@@ -35,12 +35,12 @@ Approval and review commands are human-only: they are not exposed as MCP tools, 
 | | Claude Code | Codex CLI | Antigravity CLI (`agy`) | Other agents |
 |---|---|---|---|---|
 | `sdd init` | `--agent claude` | `--agent codex` | `--agent antigravity` | `--agent generic` |
-| MCP server | `.mcp.json` | `.codex/config.toml` | `.agents/mcp_config.json` | register `sdd mcp` (stdio) yourself |
-| Skills (`sdd-*`) | `.claude/skills/`, run as `/sdd-spec` | `.agents/skills/`, run as `$sdd-spec` | `.agents/skills/`, run as `/sdd-spec` | — |
+| MCP server | the Quipu plugin | `.codex/config.toml` | `.agents/mcp_config.json` | register `sdd mcp` (stdio) yourself |
+| Skills | the plugin's `/sdd <subcommand>` | `.agents/skills/`, run as `$sdd-spec` | `.agents/skills/`, run as `/sdd-spec` | — |
 | Instructions | sent by the MCP server | `AGENTS.md` and the MCP server | `AGENTS.md` and the MCP server | `AGENTS.md` |
 | Guard hook (`sdd hook pre-tool-use`) | `.claude/settings.json` | `.codex/hooks.json` | `.agents/hooks.json` | — |
 | Command rules | `deny` in `.claude/settings.json` | `forbidden` in `.codex/rules/sdd.rules` | none at project level | — |
-| You run `sdd` commands | in your terminal, or `! sdd …` in Claude Code | in your terminal | in your terminal | in your terminal |
+| You run `sdd` commands | `/sdd approve …` in Claude Code, or in your terminal | in your terminal | in your terminal | in your terminal |
 | Verified in a real session | yes | not yet | not yet | — |
 
 The skills come from one source, so every agent gets the same instructions; only the way they receive their arguments differs. The MCP server also sends the workflow rules to the agent when it connects.
@@ -49,13 +49,22 @@ The skills come from one source, so every agent gets the same instructions; only
 
 #### Claude Code
 
-`sdd init --agent claude` installs:
-- `.mcp.json`: registers `sdd mcp` (stdio) as the `sdd` MCP server. Claude Code asks once to approve a project's MCP servers.
-- `.claude/skills/sdd-*/SKILL.md`: the `/sdd-*` commands.
-- `.claude/agents/sdd-reviewer.md`: the subagent that `/sdd-review` launches (see [Expert review of a group](#expert-review-of-a-group)).
-- `.claude/settings.json`: `allow` for every `sdd` MCP tool (`mcp__sdd__*`), `deny` rules for the human-only commands (`Bash(sdd approve *)` and the like; deny rules take precedence over any allow rule) and the guard hook on the Bash tool.
+Claude Code gets Quipu as a plugin, `quipu`, published by this repository's marketplace (`quipu-sdd`, `.claude-plugin/marketplace.json`; the plugin's files are under `plugin/`). It brings:
+- the `/sdd` skill (also `/quipu:sdd`): `/sdd <subcommand> [args]` for everything, agent work and your own actions (`/sdd spec`, `/sdd plan`, `/sdd implement`, `/sdd approve G2`, …; `/sdd help` lists them). The skill is small: for each piece of agent work it asks `sdd guide sdd-<subcommand>` for the steps;
+- the `sdd` MCP server (`sdd mcp`; its tools are `mcp__plugin_quipu_sdd__*`);
+- the `sdd-reviewer` subagent that `/sdd expert-review` launches (see [Expert review of a group](#expert-review-of-a-group));
+- a `UserPromptSubmit` hook (`sdd hook user-prompt-submit`): when your prompt **starts** with `/sdd approve`, `revise`, `review`, `merge`, `resume`, `clean` or `drop`, `sdd` carries it out as you, outside the model, and shows the result (its first line is `✔ …` or `✘ …`; Claude Code frames it as "blocked by hook"). No model turn is spent. `revise`, and approving a group when more groups remain, also pass the result to the agent, which continues. The journal records these actions with `via: prompt`;
+- a `SessionStart` hook that warns when the plugin and the `sdd` binary have different minor versions.
 
-Restart Claude Code in the project and approve the `sdd` server. You can run `sdd` commands with `! sdd approve G2` inside Claude Code: the hook does not apply to them.
+`sdd init --agent claude` writes only `.claude/settings.json`: the marketplace (`extraKnownMarketplaces`) and the plugin (`enabledPlugins`), `allow` for the plugin's MCP tools and for `sdd implement`/`sdd validate`, `deny` rules for the human-only commands (`Bash(sdd approve *)` and the like; deny rules take precedence over any allow rule) and the guard hook on the Bash tool. The guard stays in the project settings so that it holds for anyone who has not installed the plugin yet.
+
+Each person on the project installs the plugin once (Claude Code registers the marketplace from the settings but does not install plugins by itself):
+
+```sh
+claude plugin install quipu@quipu-sdd --scope project
+```
+
+Projects set up by sdd v0.6 have `.claude/skills/sdd-*/`, `.claude/agents/sdd-reviewer.md` and an `sdd` server in `.mcp.json`; the plugin replaces them, and `sdd init --agent claude` (or `--check`) lists them as `obsolete` for you to delete.
 
 #### Codex CLI
 

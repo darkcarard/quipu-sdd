@@ -56,9 +56,9 @@ func ReviewGroup(ctx context.Context, s *Session, withDiff bool) (Review, error)
 	}
 	switch g.Status {
 	case workflow.GroupAwaitingReview:
-		out.Next = fmt.Sprintf("`sdd approve %s` to accept it, or `sdd revise %s -m \"<what to change>\"`; for an expert review first: %s", g.ID, g.ID, feature.Skill("sdd-review", g.ID))
+		out.Next = fmt.Sprintf("`/sdd approve %s` to accept it, or `/sdd revise %s <what to change>`; for an expert review first: %s", g.ID, g.ID, feature.Skill("expert-review", g.ID))
 	case workflow.GroupFailed:
-		out.Next = fmt.Sprintf("%s failed verification: give the agent guidance with `sdd revise %s -m \"<guidance>\"`", g.ID, g.ID)
+		out.Next = fmt.Sprintf("%s failed verification: give the agent guidance with `/sdd revise %s <guidance>`", g.ID, g.ID)
 	default:
 		out.Next = fmt.Sprintf("%s is still in progress; it can be reviewed once the agent has verified it", g.ID)
 	}
@@ -190,7 +190,7 @@ func (s *Session) tooLateToRevise() error {
 	if f.Merged() {
 		msg += fmt.Sprintf(" To change it, use %s: a fix if the code does not meet an approved acceptance criterion (`sdd fix new %s <AC-###> --title \"<defect>\"`),"+
 			" an amendment for a small change of behavior (`sdd amend %s --title \"<change>\"`), or a new feature with `depends_on: [%s]`."+
-			" To correct the wording of its specs or plan, edit them and approve the erratum (same IDs).", feature.Skill("sdd-change", f.Name), f.Name, f.Name, f.Name)
+			" To correct the wording of its specs or plan, edit them and approve the erratum (same IDs).", feature.Skill("change", f.Name), f.Name, f.Name, f.Name)
 		return fmt.Errorf("%w: %s", ErrNotImplementing, msg)
 	}
 	msg += fmt.Sprintf(" Next for it: %s.", f.Next())

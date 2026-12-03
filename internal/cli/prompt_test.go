@@ -30,7 +30,7 @@ func TestPromptCommand(t *testing.T) {
 		{"/sdd spec checkout", "", "", false},
 		{"/sdd", "", "", false},
 		{"/sddapprove G1", "", "", false},
-		{"/sdd-implement checkout", "", "", false},
+		{"/sdd implement checkout", "", "", false},
 		{"please run /sdd approve G1", "", "", false},
 		{"sdd approve G1", "", "", false},
 	}
@@ -222,5 +222,34 @@ func TestPromptHookMergeFixAndDrop(t *testing.T) {
 		if !journalHas(string(journal), action, "prompt") {
 			t.Errorf("%s must be journaled via prompt", action)
 		}
+	}
+}
+
+func TestSessionStartReply(t *testing.T) {
+	tests := []struct{ plugin, binary, want string }{
+		{"0.7.0", "v0.7.3", ""},
+		{"0.7.0", "dev", ""},
+		{"0.7.0", "v0.6.0-12-gabc1234", ""},
+		{"0.7.0", "v0.6.2", "update the binary"},
+		{"0.7.0", "v0.10.0", "update the plugin"},
+		{"0.10.0", "v0.9.1", "update the binary"},
+	}
+	for _, tt := range tests {
+		got := string(sessionStartReply(tt.plugin, tt.binary))
+		if (tt.want == "") != (got == "") || !strings.Contains(got, tt.want) {
+			t.Errorf("sessionStartReply(%s, %s) = %q, want %q", tt.plugin, tt.binary, got, tt.want)
+		}
+	}
+}
+
+// TestRouterSkillNamesEveryAction keeps the plugin's /sdd skill in step with
+// the hook's human actions.
+func TestRouterSkillNamesEveryAction(t *testing.T) {
+	b, err := os.ReadFile("../../plugin/skills/sdd/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range promptActions {
+		contains(t, string(b), "`"+a+"`")
 	}
 }

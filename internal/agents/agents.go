@@ -62,17 +62,10 @@ func agentsMD(workflow string) File {
 		Snippet: "Add a section that tells agents to run `sdd guide workflow` and follow it."}
 }
 
-// skillVars fill the placeholders of the shared skill sources for one family
-// of agents: Claude Code passes the arguments as $ARGUMENTS; Codex and
+// skillVars fill the placeholders of the shared skill sources, which only the
+// frozen agents use now (Claude Code has the plugin's /sdd): Codex and
 // Antigravity read the skill's input from the user's request.
 var skillVars = map[string]map[string]string{
-	"claude": {
-		"{{args}}": "$ARGUMENTS",
-		"{{tell}}": "sdd commands as `! sdd approve G2` (run in this session's shell), the skill as `/sdd-implement` (no `!`)",
-		// The sdd-reviewer subagent (.claude/agents) does the review in its own
-		// context, so the session only receives its summary.
-		"{{reviewer}}": "Launch the `sdd-reviewer` subagent with the Agent tool and give it only the group (and the feature, if given): it follows the steps below in its own context and returns a summary. Do the steps yourself only if that subagent is not available.",
-	},
 	"agents": {
 		"{{args}}":     "as given in the user's request (none if they gave none)",
 		"{{tell}}":     "sdd commands to run in their terminal (`sdd approve G2`), and this skill to continue (`$sdd-implement` in Codex, `/sdd-implement` in Antigravity)",
@@ -80,7 +73,7 @@ var skillVars = map[string]map[string]string{
 	},
 }
 
-// skills renders the shared skills under dir (".claude/skills" or ".agents/skills").
+// skills renders the shared skills under dir (".agents/skills").
 func skills(dir, family string) ([]File, error) {
 	var out []File
 	err := fs.WalkDir(files, "files/skills", func(p string, d fs.DirEntry, err error) error {
@@ -109,43 +102,46 @@ var hookConfig = map[string]any{"matcher": "Bash", "hooks": []any{map[string]any
 
 func hasHookCommand(b []byte) bool { return bytes.Contains(b, []byte(HookCommand)) }
 
-func claudeFiles() ([]File, error) {
-	out, err := skills(".claude/skills", "claude")
-	if err != nil {
-		return nil, err
-	}
-	reviewer, err := files.ReadFile("files/claude/agents/sdd-reviewer.md")
-	if err != nil {
-		return nil, err
-	}
-	out = append(out, File{Path: ".claude/agents/sdd-reviewer.md", Content: reviewer,
-		Snippet: "This file differs from the built-in version; delete it and run `sdd init --agent claude` again to install the current one."})
-	server := map[string]any{"command": "sdd", "args": []string{"mcp"}}
-	mcpJSON := mustJSON(map[string]any{"mcpServers": map[string]any{"sdd": server}})
-	out = append(out, File{
-		Path: ".mcp.json", Content: mcpJSON,
-		satisfied: hasServer,
-		Snippet:   "Add this server under \"mcpServers\":\n  \"sdd\": " + string(mustJSON(server)),
-	})
+// The Claude Code plugin: published by this repository's marketplace
+// (.claude-plugin/marketplace.json), its files under plugin/.
+const (
+	Marketplace   = "quipu-sdd"
+	PluginID      = "quipu@" + Marketplace
+	PluginInstall = "claude plugin install " + PluginID + " --scope project"
+	// PluginTools matches the tools of the plugin's sdd MCP server.
+	PluginTools = "mcp__plugin_quipu_sdd__*"
+)
 
+// claudeFiles is the project's part of the Claude Code integration: the
+// settings that declare the marketplace and enable the plugin (skill, hooks,
+// MCP server and reviewer come with the plugin), allow its MCP tools and keep
+// human-only commands away from the agent. The guard hook stays in the
+// project settings, so the gate holds even for someone who has not installed
+// the plugin yet.
+func claudeFiles() ([]File, error) {
 	var deny []string
 	for _, c := range DeniedCommands {
 		deny = append(deny, "Bash("+c+" *)")
 	}
-	allow := []string{"mcp__sdd__*"}
+	allow := []string{PluginTools, "Bash(sdd implement *)", "Bash(sdd validate *)"}
 	perms := map[string]any{"allow": allow, "deny": deny}
-	// The hook catches what the deny rules cannot: the same commands inside
-	// wrappers such as bash -c. It runs on the agent's calls, not on `!`.
 	hooks := map[string]any{"PreToolUse": []any{hookConfig}}
-	out = append(out, File{
-		Path: ".claude/settings.json", Content: mustJSON(map[string]any{"permissions": perms, "hooks": hooks}),
+	markets := map[string]any{Marketplace: map[string]any{"source": map[string]any{"source": "github", "repo": "darkcarard/quipu-sdd"}}}
+	enabled := map[string]any{PluginID: true}
+	settings := map[string]any{"permissions": perms, "hooks": hooks, "extraKnownMarketplaces": markets, "enabledPlugins": enabled}
+	return []File{{
+		Path: ".claude/settings.json", Content: mustJSON(settings),
 		satisfied: func(b []byte) bool {
 			var m struct {
 				Permissions struct {
-					Deny []string `json:"deny"`
+					Allow []string `json:"allow"`
+					Deny  []string `json:"deny"`
 				} `json:"permissions"`
+				Markets map[string]json.RawMessage `json:"extraKnownMarketplaces"`
+				Enabled map[string]bool            `json:"enabledPlugins"`
 			}
-			if json.Unmarshal(b, &m) != nil || !hasHookCommand(b) {
+			if json.Unmarshal(b, &m) != nil || !hasHookCommand(b) || m.Markets[Marketplace] == nil || !m.Enabled[PluginID] ||
+				!slices.Contains(m.Permissions.Allow, PluginTools) {
 				return false
 			}
 			for _, d := range deny {
@@ -155,12 +151,39 @@ func claudeFiles() ([]File, error) {
 			}
 			return true
 		},
-		Snippet: "Add these rules under \"permissions\" (the deny rules keep approvals human-only):\n  \"allow\": " +
-			string(mustJSON(allow)) + ",\n  \"deny\": " + strings.TrimSpace(string(mustJSON(deny))) +
-			"\nand this hook under \"hooks\" (it also blocks those commands inside wrappers such as bash -c):\n  \"PreToolUse\": [" + strings.TrimSpace(string(mustJSON(hookConfig))) + "]",
-	})
-	return out, nil
+		Snippet: "Add the Quipu marketplace and plugin:\n  \"extraKnownMarketplaces\": " + indentJSON(markets) +
+			",\n  \"enabledPlugins\": " + indentJSON(enabled) +
+			"\nthese rules under \"permissions\" (the deny rules keep approvals human-only):\n  \"allow\": " + indentJSON(allow) +
+			",\n  \"deny\": " + indentJSON(deny) +
+			"\nand this hook under \"hooks\" (it also blocks those commands inside wrappers such as bash -c):\n  \"PreToolUse\": [" + indentJSON(hookConfig) + "]",
+	}}, nil
 }
+
+func indentJSON(v any) string {
+	return strings.ReplaceAll(strings.TrimSpace(string(mustJSON(v))), "\n", "\n  ")
+}
+
+// Obsolete lists what an earlier `sdd init --agent claude` (v0.6) installed
+// that the Quipu plugin now provides: the /sdd-* skills, the reviewer
+// subagent and the sdd entry of .mcp.json. They are reported, never deleted.
+func Obsolete(root string) []string {
+	var out []string
+	entries, _ := fs.ReadDir(files, "files/skills")
+	for _, e := range entries {
+		if p := ".claude/skills/" + e.Name(); exists(filepath.Join(root, p)) {
+			out = append(out, p+"/")
+		}
+	}
+	if p := ".claude/agents/sdd-reviewer.md"; exists(filepath.Join(root, p)) {
+		out = append(out, p)
+	}
+	if b, err := os.ReadFile(filepath.Join(root, ".mcp.json")); err == nil && hasServer(b) {
+		out = append(out, ".mcp.json (its \"sdd\" server)")
+	}
+	return out
+}
+
+func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 // hasServer reports whether an mcpServers JSON file registers the sdd server.
 func hasServer(b []byte) bool {

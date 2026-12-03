@@ -41,7 +41,7 @@ func (a *App) NewFix(ctx context.Context, arg string, anchors []string, title st
 			return err
 		}
 		out = FixCreated{Feature: name, ID: c.ID, File: rel, Anchors: c.Anchors,
-			Next: fmt.Sprintf("fill in Observed, Cause and Regression test in %s; then the user approves the fix with `sdd fix approve %s %s`", rel, name, c.ID)}
+			Next: fmt.Sprintf("fill in Observed, Cause and Regression test in %s; then the user approves the fix with `/sdd approve %s`", rel, c.ID)}
 		return nil
 	})
 	return out, err

@@ -28,7 +28,7 @@ func TestGuard(t *testing.T) {
 		{"sdd review G1 --diff", ""},
 		{"sdd spec lint demo", ""},
 		{"sdd task done demo --summary 'clean up'", ""},
-		{"/sdd-implement demo", ""},
+		{"/sdd implement demo", ""},
 		{"git merge main", ""},
 		{"mysdd approve", ""},
 		// Heredocs that only store text (a note, a commit message) may mention the commands.

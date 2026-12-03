@@ -96,7 +96,7 @@ func TestHandWrittenSpecWorkflow(t *testing.T) {
 	contains(t, mustRun(t, dir, ExitOK, "status"), "user-signup  User Signup  functional-drafting  modified    stale      stale")
 	contains(t, mustRun(t, dir, ExitOK, "status", sddtest.Feature),
 		"Phase:   functional-drafting (state.json still says plan-approved", "technical.md   stale",
-		"Next: review the edits to specs/user-signup/functional.md, then the user re-approves it with `sdd spec approve user-signup --functional`")
+		"Next: review the edits to specs/user-signup/functional.md, then the user re-approves it with `/sdd approve spec user-signup`")
 	contains(t, mustRun(t, dir, ExitError, "sync", "check"), "plan.md is stale: functional.md changed after it was approved")
 
 	if _, err := os.Stat(filepath.Join(dir, ".sdd", "locks", sddtest.Feature+".lock")); !os.IsNotExist(err) {

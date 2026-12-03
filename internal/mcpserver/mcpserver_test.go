@@ -131,7 +131,7 @@ func TestDraftingThroughMCP(t *testing.T) {
 		t.Errorf("lint: %s", out)
 	}
 	out, _ = call(t, cs, "status", map[string]any{"feature": "user-signup"})
-	if !strings.Contains(out, "Phase:   functional-drafting") || !strings.Contains(out, "sdd spec approve user-signup --functional") {
+	if !strings.Contains(out, "Phase:   functional-drafting") || !strings.Contains(out, "/sdd approve spec user-signup") {
 		t.Errorf("status: %s", out)
 	}
 
@@ -217,7 +217,7 @@ func TestPlanningThroughMCP(t *testing.T) {
 		t.Errorf("lint: %s", out)
 	}
 	out, _ = call(t, cs, "status", map[string]any{"feature": "user-signup"})
-	if !strings.Contains(out, "Phase:   plan-drafting") || !strings.Contains(out, "the user approves it with `sdd plan approve user-signup`") {
+	if !strings.Contains(out, "Phase:   plan-drafting") || !strings.Contains(out, "the user approves it with `/sdd approve plan user-signup`") {
 		t.Errorf("status: %s", out)
 	}
 	// The agent cannot approve, even by calling the use case with its identity.
@@ -284,7 +284,7 @@ func TestImplementationThroughMCP(t *testing.T) {
 		t.Errorf("review gate: %s", out)
 	}
 	for _, args := range []map[string]any{{"group": "G1"}, {"feature": "user-signup", "group": "g1"}, nil} {
-		if out, isErr := call(t, cs, "review_context", args); isErr || !strings.Contains(out, "# Group review: user-signup G1") || !strings.Contains(out, "`sdd approve G1`") {
+		if out, isErr := call(t, cs, "review_context", args); isErr || !strings.Contains(out, "# Group review: user-signup G1") || !strings.Contains(out, "`/sdd approve G1`") {
 			t.Errorf("review_context %v: %v %s", args, isErr, out)
 		}
 	}

@@ -8,7 +8,7 @@ The plan turns the two approved specs into ordered groups of small tasks. Each g
 2. Look at the code base to decide which files each task touches.
 3. Propose the groups (titles, layers, order) to the user before writing every task.
 4. Write the plan. After every edit, call `lint` for the feature and fix every error: it checks numbering, dependencies, task fields, file limits, coverage and the layers.
-5. When lint passes and the user agrees, ask them to approve it with `sdd plan approve <feature>`. Never run it yourself.
+5. When lint passes and the user agrees, ask them to approve it with `/sdd approve plan <feature>`. Never run it yourself.
 
 ## Format (checked by lint)
 

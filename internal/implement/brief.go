@@ -98,7 +98,7 @@ func ReviewBrief(ctx context.Context, s *Session) (string, error) {
 	}
 
 	report := filepath.Join(r.Worktree, filepath.FromSlash(s.reviewFile(g.ID)))
-	next := "`sdd approve " + g.ID + "` or `sdd revise " + g.ID + " -m \"<what to change>\"`"
+	next := "`/sdd approve " + g.ID + "` or `/sdd revise " + g.ID + " <what to change>`"
 	if g.Status != string(workflow.GroupAwaitingReview) {
 		next = "nothing to approve: " + r.Next
 	}

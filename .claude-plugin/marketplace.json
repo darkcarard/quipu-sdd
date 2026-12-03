@@ -1,0 +1,16 @@
+{
+  "name": "quipu-sdd",
+  "owner": {
+    "name": "darkcarard"
+  },
+  "description": "Quipu: Spec-Driven Development for Claude Code, backed by the sdd binary",
+  "plugins": [
+    {
+      "name": "quipu",
+      "source": "./plugin",
+      "description": "Quipu (sdd): specify, plan, implement and validate features with /sdd; approvals stay with you",
+      "category": "development",
+      "homepage": "https://github.com/darkcarard/quipu-sdd"
+    }
+  ]
+}

@@ -239,7 +239,7 @@ func FormatStarted(s implement.Started, name string) string {
 		for _, t := range s.Group.Tasks {
 			sb.WriteString(taskLine(t) + "\n")
 		}
-		fmt.Fprintf(&sb, "\nNext: %s (or have your agent call task_next)\n", feature.Skill("sdd-implement", name))
+		fmt.Fprintf(&sb, "\nNext: %s in Claude Code (or have your agent call task_next)\n", feature.Skill("implement", name))
 	}
 	if s.Message != "" {
 		fmt.Fprintf(&sb, "\n%s\n", s.Message)
