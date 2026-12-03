@@ -502,3 +502,17 @@ func (g Git) Merge(ctx context.Context, branch, message string) (bool, error) {
 	}
 	return false, nil
 }
+
+// Uncommitted describes a list of changed files for a message: the count and
+// the first three.
+func Uncommitted(files []string) string {
+	n := len(files)
+	if n > 3 {
+		return fmt.Sprintf("%d uncommitted changes (%s, …)", n, strings.Join(files[:3], ", "))
+	}
+	word := "changes"
+	if n == 1 {
+		word = "change"
+	}
+	return fmt.Sprintf("%d uncommitted %s (%s)", n, word, strings.Join(files, ", "))
+}

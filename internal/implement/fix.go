@@ -136,7 +136,7 @@ func Drop(ctx context.Context, s *Session, force bool) (string, error) {
 				return "", err
 			}
 			if len(dirty) > 0 {
-				return "", fmt.Errorf("the worktree of %s has uncommitted changes (%s): use --force to drop them", c.ID, strings.Join(dirty, ", "))
+				return "", fmt.Errorf("the worktree of %s has %s: to discard them too, type `/sdd drop %s --force`", c.ID, workspace.Uncommitted(dirty), c.ID)
 			}
 		}
 		if err := workspace.Remove(ctx, s.F.Layout.Root, wt.Dir, force); err != nil {
