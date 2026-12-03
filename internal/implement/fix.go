@@ -145,7 +145,7 @@ func Drop(ctx context.Context, s *Session, force bool) (string, error) {
 	}
 	c.Dropped = &state.Stamp{By: s.Who.String(), At: s.Now.UTC()}
 	c.Phase = workflow.ChangeDropped
-	_ = s.F.Record(journal.Event{Actor: s.Who.Actor(), Phase: string(s.F.Phase), Action: "change.drop", Status: journal.Info,
+	_ = s.F.Record(journal.Event{Actor: s.Who.Actor(), Via: s.Who.Via, Phase: string(s.F.Phase), Action: "change.drop", Status: journal.Info,
 		IDs: []string{c.ID}, Detail: c.Title})
 	return msg, s.save()
 }

@@ -46,7 +46,7 @@ func ValidateChange(ctx context.Context, f *feature.Feature, c *state.Change, wh
 	if err != nil {
 		return out, err
 	}
-	started, err := jr.Start(journal.Event{Actor: who.Actor(), RunID: c.RunID, Phase: string(f.Phase), Action: "change.validate", IDs: []string{c.ID}})
+	started, err := jr.Start(journal.Event{Actor: who.Actor(), Via: who.Via, RunID: c.RunID, Phase: string(f.Phase), Action: "change.validate", IDs: []string{c.ID}})
 	if err != nil {
 		return out, err
 	}

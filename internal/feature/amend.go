@@ -67,7 +67,7 @@ func (f *Feature) OpenAmendment(title string, who Identity, now time.Time) (*sta
 	if err := f.reload(); err != nil {
 		return nil, err
 	}
-	_ = f.record(journal.Event{Actor: who.Actor(), Phase: string(f.Phase), Action: "amend.open", Status: journal.Info,
+	_ = f.record(journal.Event{Actor: who.Actor(), Via: who.Via, Phase: string(f.Phase), Action: "amend.open", Status: journal.Info,
 		IDs: []string{id}, Detail: title})
 	return f.State.Change(id), nil
 }

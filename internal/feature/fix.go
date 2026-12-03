@@ -204,7 +204,7 @@ func (f *Feature) NewFix(anchors []string, title string, who Identity, now time.
 	if err := f.SaveState(); err != nil {
 		return nil, "", err
 	}
-	_ = f.record(journal.Event{Actor: who.Actor(), Phase: string(f.Phase), Action: "fix.new", Status: journal.Info,
+	_ = f.record(journal.Event{Actor: who.Actor(), Via: who.Via, Phase: string(f.Phase), Action: "fix.new", Status: journal.Info,
 		IDs: append([]string{id}, ids...), Detail: title})
 	return f.State.Change(id), rel, nil
 }
@@ -258,7 +258,7 @@ func (f *Feature) ApproveFix(id string, who Identity, now time.Time) (*Fix, diag
 	if err := f.SaveState(); err != nil {
 		return fx, ds, err
 	}
-	return fx, ds, f.record(journal.Event{Actor: who.Actor(), Phase: string(f.Phase), Action: "fix.approve", Status: journal.Info,
+	return fx, ds, f.record(journal.Event{Actor: who.Actor(), Via: who.Via, Phase: string(f.Phase), Action: "fix.approve", Status: journal.Info,
 		IDs: append([]string{c.ID}, c.Anchors...), Hashes: map[string]string{"fix": fx.Hash},
 		Detail: fmt.Sprintf("%s approved by %s", fx.Rel, who)})
 }

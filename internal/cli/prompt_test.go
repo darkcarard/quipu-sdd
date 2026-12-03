@@ -1,0 +1,226 @@
+//go:build unix
+
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/darkcarard/quipu-sdd/internal/feature"
+	"github.com/darkcarard/quipu-sdd/internal/sddtest"
+)
+
+func TestPromptCommand(t *testing.T) {
+	tests := []struct {
+		prompt, action, rest string
+		ok                   bool
+	}{
+		{"/sdd approve G1", "approve", "G1", true},
+		{"  /quipu:sdd revise G1 rename it\nand test it", "revise", "G1 rename it\nand test it", true},
+		{"/sdd approve", "approve", "", true},
+		{"/sdd\tmerge  checkout ", "merge", "checkout", true},
+		{"/sdd drop F1", "drop", "F1", true},
+		{"/sdd status", "", "", false},
+		{"/sdd spec checkout", "", "", false},
+		{"/sdd", "", "", false},
+		{"/sddapprove G1", "", "", false},
+		{"/sdd-implement checkout", "", "", false},
+		{"please run /sdd approve G1", "", "", false},
+		{"sdd approve G1", "", "", false},
+	}
+	for _, tt := range tests {
+		action, rest, ok := promptCommand(tt.prompt)
+		if action != tt.action || rest != tt.rest || ok != tt.ok {
+			t.Errorf("promptCommand(%q) = %q, %q, %v; want %q, %q, %v", tt.prompt, action, rest, ok, tt.action, tt.rest, tt.ok)
+		}
+	}
+}
+
+// promptReply is the parsed reply of the UserPromptSubmit hook.
+type promptReply struct {
+	Decision      string `json:"decision"`
+	Reason        string `json:"reason"`
+	SystemMessage string `json:"systemMessage"`
+	Specific      struct {
+		Event   string `json:"hookEventName"`
+		Context string `json:"additionalContext"`
+	} `json:"hookSpecificOutput"`
+}
+
+// typePrompt runs the UserPromptSubmit hook as if the user typed prompt in
+// the agent, in dir. It returns the raw reply ("" when the prompt passes
+// untouched) and its parsed form.
+func typePrompt(t *testing.T, dir, prompt string) (string, promptReply) {
+	t.Helper()
+	in, _ := json.Marshal(map[string]string{"prompt": prompt, "cwd": dir, "hook_event_name": "UserPromptSubmit"})
+	var out, errOut bytes.Buffer
+	a := &App{Dir: t.TempDir(), Stdin: bytes.NewReader(in), Stdout: &out, Stderr: &errOut,
+		Identity: func(context.Context) (feature.Identity, error) {
+			return feature.Identity{Name: "Ada", Email: "ada@example.com"}, nil
+		},
+		Now: func() time.Time { return time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC) },
+	}
+	if code := a.Run(context.Background(), []string{"hook", "user-prompt-submit"}); code != ExitOK {
+		t.Fatalf("hook exit %d: %s", code, errOut.String())
+	}
+	var r promptReply
+	if out.Len() > 0 {
+		if err := json.Unmarshal(out.Bytes(), &r); err != nil {
+			t.Fatalf("hook reply is not JSON: %v\n%s", err, out.String())
+		}
+	}
+	return out.String(), r
+}
+
+func TestPromptHookIgnoresOtherPrompts(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"hello", "/sdd spec checkout", "/sdd status", "quote: /sdd approve G1"} {
+		if raw, _ := typePrompt(t, dir, p); raw != "" {
+			t.Errorf("%q must pass untouched, got %s", p, raw)
+		}
+	}
+	// Outside a project the action is blocked with the reason, not passed to the model.
+	_, r := typePrompt(t, dir, "/sdd approve G1")
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✘ /sdd approve:") {
+		t.Errorf("outside a project: %+v", r)
+	}
+}
+
+func TestPromptHookApprovesSpecs(t *testing.T) {
+	dir := t.TempDir()
+	mustRun(t, dir, ExitOK, "init")
+	_, r := typePrompt(t, dir, "/sdd approve")
+	if r.Decision != "block" || !strings.Contains(r.Reason, "nothing is waiting for your approval") {
+		t.Errorf("nothing waiting: %+v", r)
+	}
+	mustRun(t, dir, ExitOK, "spec", "new", sddtest.Feature)
+	writeSpec(t, dir, "functional.md", sddtest.Functional)
+
+	_, r = typePrompt(t, dir, "/sdd approve plan")
+	if r.Decision != "block" || !strings.Contains(r.Reason, "plan is not waiting for your approval") {
+		t.Errorf("plan not waiting: %+v", r)
+	}
+	_, r = typePrompt(t, dir, "/sdd approve")
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Approved functional spec · user-signup\n\n") ||
+		!strings.Contains(r.Reason, "approved specs/user-signup/functional.md") {
+		t.Errorf("approve functional: %+v", r)
+	}
+	writeSpec(t, dir, "technical.md", sddtest.Technical)
+	_, r = typePrompt(t, dir, "/quipu:sdd approve tech "+sddtest.Feature)
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Approved technical spec · user-signup") {
+		t.Errorf("approve technical: %+v", r)
+	}
+	journal, _ := os.ReadFile(filepath.Join(dir, ".sdd", "features", sddtest.Feature, "journal.jsonl"))
+	if n := strings.Count(string(journal), `"via":"prompt"`); n < 2 {
+		t.Errorf("approvals typed in the prompt must be journaled via prompt (%d found):\n%s", n, journal)
+	}
+	log, _ := os.ReadFile(filepath.Join(dir, ".sdd", "features", sddtest.Feature, "log.md"))
+	contains(t, string(log), "user:ada@example.com (via prompt)")
+
+	// A failed approval is blocked with the reason and the lint output.
+	writeSpec(t, dir, "plan.md", "# broken\n")
+	_, r = typePrompt(t, dir, "/sdd approve plan")
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✘ Could not approve plan · user-signup") {
+		t.Errorf("broken plan: %+v", r)
+	}
+}
+
+func TestPromptHookGroupReview(t *testing.T) {
+	dir := gitProject(t)
+	f := sddtest.Feature
+	wt := filepath.Join(dir, ".sdd", "worktrees", f)
+	mustRun(t, dir, ExitOK, "implement", f)
+	mustRun(t, dir, ExitOK, "task", "next", f)
+	os.MkdirAll(filepath.Join(wt, "internal", "signup"), 0o755)
+	os.WriteFile(filepath.Join(wt, "internal", "signup", "user.go"), []byte("x\n"), 0o644)
+	mustRun(t, dir, ExitOK, "task", "done", f, "--summary", "User entity")
+	mustRun(t, dir, ExitOK, "group", "verify", f)
+
+	// Review: the diff (no editor in tests) is the block reason.
+	_, r := typePrompt(t, dir, "/sdd review G1")
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Review of G1 · user-signup") || !strings.Contains(r.Reason, "internal/signup/user.go") {
+		t.Errorf("review: %+v", r)
+	}
+	_, r = typePrompt(t, dir, "/sdd approve G2")
+	if r.Decision != "block" || !strings.Contains(r.Reason, "G2 is not waiting for your approval") {
+		t.Errorf("approve G2: %+v", r)
+	}
+	_, r = typePrompt(t, dir, "/sdd revise G1")
+	if r.Decision != "block" || !strings.Contains(r.Reason, "say what the agent should change") {
+		t.Errorf("revise without feedback: %+v", r)
+	}
+
+	// Revise passes the prompt on: the agent continues with the feedback.
+	_, r = typePrompt(t, dir, "/sdd revise G1 Add a doc comment\nto the User type")
+	if r.Decision != "" || r.Specific.Event != "UserPromptSubmit" || r.SystemMessage != "✔ Sent G1 back to the agent · user-signup" {
+		t.Fatalf("revise: %+v", r)
+	}
+	contains(t, r.Specific.Context, "Add a doc comment\nto the User type", "call task_next for user-signup", "do not run any sdd command")
+	contains(t, mustRun(t, dir, ExitOK, "task", "next", f), "The user asked for changes:", "Add a doc comment")
+	mustRun(t, dir, ExitOK, "group", "verify", f)
+
+	// Approving a group with more groups to go also hands back to the agent.
+	_, r = typePrompt(t, dir, "/sdd approve")
+	if r.Decision != "" || r.SystemMessage != "✔ Approved G1 · user-signup" {
+		t.Fatalf("approve G1: %+v", r)
+	}
+	contains(t, r.Specific.Context, "approved G1 of user-signup", "call task_next for user-signup", "approved G1")
+	journal, _ := os.ReadFile(filepath.Join(dir, ".sdd", "features", f, "journal.jsonl"))
+	for _, action := range []string{"group.revise", "group.approve"} {
+		if !journalHas(string(journal), action, "prompt") {
+			t.Errorf("%s must be journaled via prompt:\n%s", action, journal)
+		}
+	}
+}
+
+// journalHas reports whether a journal line records action with via.
+func journalHas(journal, action, via string) bool {
+	for _, line := range strings.Split(journal, "\n") {
+		if strings.Contains(line, `"action":"`+action) && strings.Contains(line, `"via":"`+via+`"`) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestPromptHookMergeFixAndDrop(t *testing.T) {
+	dir, _, git := validatedProject(t)
+	f := sddtest.Feature
+	_, r := typePrompt(t, dir, "/sdd merge")
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Merged\n\n") {
+		t.Fatalf("merge: %+v", r)
+	}
+	contains(t, git("log", "-1", "--format=%s", "main"), "sdd(user-signup)")
+
+	mustRun(t, dir, ExitOK, "fix", "new", f, "AC-002", "--title", "Emails differing in case are accepted")
+	record := filepath.Join(dir, "specs", f, "fixes", "F1.md")
+	content, _ := os.ReadFile(record)
+	filled := strings.Replace(string(content), "<!-- What the code does instead: the input, the result, how to reproduce it. -->", "Ada@example.com signs up after ada@example.com.", 1)
+	filled = strings.Replace(filled, "<!-- The test that will reference the criterion (covers: AC-002) and what it checks; it must fail before the fix. -->", "TestSignup_RejectsDuplicateEmailAnyCase.", 1)
+	os.WriteFile(record, []byte(filled), 0o644)
+
+	_, r = typePrompt(t, dir, "/sdd approve F1")
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Approved fix F1 · user-signup") || !strings.Contains(r.Reason, "approved fix F1") {
+		t.Fatalf("approve fix: %+v", r)
+	}
+	_, r = typePrompt(t, dir, "/sdd drop A1")
+	if r.Decision != "block" || !strings.Contains(r.Reason, "no feature has amendment A1 in progress") {
+		t.Errorf("drop A1: %+v", r)
+	}
+	_, r = typePrompt(t, dir, "/sdd drop f1")
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Dropped fix F1 · user-signup") {
+		t.Errorf("drop F1: %+v", r)
+	}
+	journal, _ := os.ReadFile(filepath.Join(dir, ".sdd", "features", f, "journal.jsonl"))
+	for _, action := range []string{"fix.approve", "change.drop"} {
+		if !journalHas(string(journal), action, "prompt") {
+			t.Errorf("%s must be journaled via prompt", action)
+		}
+	}
+}

@@ -115,6 +115,10 @@ func (a *App) resolveGroup(arg string) (name, group string, err error) {
 	return "", "", fmt.Errorf("no feature being implemented has %s as its current group (see `sdd status`)", group)
 }
 
+// ResolveGroup is resolveGroup for the CLI's prompt hook: it names the
+// feature (and group) that `/sdd review|approve|revise <arg>` acts on.
+func (a *App) ResolveGroup(arg string) (name, group string, err error) { return a.resolveGroup(arg) }
+
 // featuresWhere lists the features whose stored state satisfies ok.
 func (a *App) featuresWhere(ok func(state.FeatureState) bool) ([]string, error) {
 	names, err := feature.List(a.Layout)

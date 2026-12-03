@@ -105,7 +105,7 @@ func Merge(ctx context.Context, s *Session) (Merged, error) {
 			f.State.Groups = append(f.State.Groups, c.Groups...)
 		}
 	}
-	_ = f.Record(journal.Event{Actor: s.Who.Actor(), RunID: s.run().RunID, Phase: string(f.Phase), Action: action,
+	_ = f.Record(journal.Event{Actor: s.Who.Actor(), Via: s.Who.Via, RunID: s.run().RunID, Phase: string(f.Phase), Action: action,
 		Status: journal.Info, Detail: fmt.Sprintf("%s merged into %s at %s (%s)", out.Branch, into, short(out.SHA), how)})
 
 	if wt.Exists() {
@@ -113,7 +113,7 @@ func Merge(ctx context.Context, s *Session) (Merged, error) {
 			out.Warning = fmt.Sprintf("the worktree was kept: %v", err)
 		} else {
 			out.Removed = true
-			_ = f.Record(journal.Event{Actor: s.Who.Actor(), RunID: s.run().RunID, Phase: string(f.Phase), Action: "worktree.clean",
+			_ = f.Record(journal.Event{Actor: s.Who.Actor(), Via: s.Who.Via, RunID: s.run().RunID, Phase: string(f.Phase), Action: "worktree.clean",
 				Status: journal.Info, Detail: "removed " + s.run().Worktree})
 		}
 	}
