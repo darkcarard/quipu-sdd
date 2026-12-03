@@ -113,25 +113,20 @@ func TestInitAgentClaude(t *testing.T) {
 	if code != ExitOK {
 		t.Fatal(e)
 	}
-	for _, f := range []string{".mcp.json", ".claude/settings.json", ".claude/skills/sdd-spec/SKILL.md", ".claude/skills/sdd-tech/SKILL.md", ".claude/skills/sdd-plan/SKILL.md", ".claude/skills/sdd-implement/SKILL.md", ".claude/skills/sdd-deep-review/SKILL.md", ".claude/skills/sdd-adopt/SKILL.md", ".claude/skills/sdd-review/SKILL.md", ".claude/agents/sdd-reviewer.md"} {
-		if !strings.Contains(out, "created  "+f) {
-			t.Errorf("%s not created:\n%s", f, out)
+	contains(t, out, "created  .claude/settings.json", "claude plugin install quipu@quipu-sdd --scope project", "/sdd spec <feature")
+	for _, f := range []string{".mcp.json", ".claude/skills", ".claude/agents"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+			t.Errorf("%s comes with the plugin now; init must not create it", f)
 		}
-	}
-	var mcpCfg struct {
-		MCPServers map[string]struct {
-			Command string   `json:"command"`
-			Args    []string `json:"args"`
-		} `json:"mcpServers"`
-	}
-	b, _ := os.ReadFile(filepath.Join(dir, ".mcp.json"))
-	if err := json.Unmarshal(b, &mcpCfg); err != nil || mcpCfg.MCPServers["sdd"].Command != "sdd" || strings.Join(mcpCfg.MCPServers["sdd"].Args, " ") != "mcp" {
-		t.Errorf(".mcp.json = %s (%v)", b, err)
 	}
 	var settings struct {
 		Permissions struct{ Allow, Deny []string } `json:"permissions"`
+		Markets     map[string]struct {
+			Source struct{ Source, Repo string } `json:"source"`
+		} `json:"extraKnownMarketplaces"`
+		Enabled map[string]bool `json:"enabledPlugins"`
 	}
-	b, _ = os.ReadFile(filepath.Join(dir, ".claude", "settings.json"))
+	b, _ := os.ReadFile(filepath.Join(dir, ".claude", "settings.json"))
 	if err := json.Unmarshal(b, &settings); err != nil {
 		t.Fatal(err)
 	}
@@ -140,21 +135,53 @@ func TestInitAgentClaude(t *testing.T) {
 			t.Errorf("deny rules miss %s: %v", rule, settings.Permissions.Deny)
 		}
 	}
-	if !slices.Contains(settings.Permissions.Allow, "mcp__sdd__*") {
+	if !slices.Contains(settings.Permissions.Allow, "mcp__plugin_quipu_sdd__*") {
 		t.Errorf("allow = %v", settings.Permissions.Allow)
+	}
+	if m := settings.Markets["quipu-sdd"].Source; m.Source != "github" || m.Repo != "darkcarard/quipu-sdd" || !settings.Enabled["quipu@quipu-sdd"] {
+		t.Errorf("marketplace and plugin not declared:\n%s", b)
 	}
 	if !strings.Contains(string(b), `"command": "sdd hook pre-tool-use"`) || !strings.Contains(string(b), `"matcher": "Bash"`) {
 		t.Errorf("settings.json has no PreToolUse hook:\n%s", b)
 	}
-	skill, _ := os.ReadFile(filepath.Join(dir, ".claude", "skills", "sdd-spec", "SKILL.md"))
-	if !strings.Contains(string(skill), "description:") || !strings.Contains(string(skill), "$ARGUMENTS") {
-		t.Errorf("skill = %s", skill)
-	}
-	if code, out, _ := run(t, dir, "init", "--agent", "claude", "--check"); code != ExitOK || !strings.Contains(out, "Everything is in place") {
+	if code, out, _ := run(t, dir, "init", "--agent", "claude", "--check"); code != ExitOK || !strings.Contains(out, "Everything is in place") ||
+		!strings.Contains(out, "claude plugin install quipu@quipu-sdd") {
 		t.Errorf("check after init: %d\n%s", code, out)
 	}
 	if code, out, _ := run(t, dir, "init", "--agent", "claude"); code != ExitOK || strings.Contains(out, "created") {
 		t.Errorf("second run must create nothing: %d\n%s", code, out)
+	}
+}
+
+// TestInitReportsV06ClaudeFiles: the files the plugin replaces are listed for
+// the user to delete, and never touched.
+func TestInitReportsV06ClaudeFiles(t *testing.T) {
+	dir := t.TempDir()
+	old := map[string]string{
+		".claude/skills/sdd-spec/SKILL.md":   "old",
+		".claude/skills/sdd-review/SKILL.md": "old",
+		".claude/skills/mine/SKILL.md":       "mine",
+		".claude/agents/sdd-reviewer.md":     "old",
+		".mcp.json":                          `{"mcpServers":{"sdd":{"command":"sdd","args":["mcp"]}}}`,
+	}
+	for p, c := range old {
+		os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755)
+		os.WriteFile(filepath.Join(dir, p), []byte(c), 0o644)
+	}
+	mustRun(t, dir, ExitOK, "init", "--agent", "claude")
+	code, out, _ := run(t, dir, "init", "--agent", "claude", "--check")
+	if code != ExitError {
+		t.Errorf("check with v0.6 files: exit %d", code)
+	}
+	contains(t, out, "obsolete .claude/skills/sdd-spec/ (from sdd v0.6", "obsolete .claude/skills/sdd-review/", "obsolete .claude/agents/sdd-reviewer.md",
+		`obsolete .mcp.json (its "sdd" server)`)
+	if strings.Contains(out, "skills/mine") {
+		t.Errorf("a skill of the user's own is not obsolete:\n%s", out)
+	}
+	for p, c := range old {
+		if b, _ := os.ReadFile(filepath.Join(dir, p)); string(b) != c {
+			t.Errorf("%s was modified", p)
+		}
 	}
 }
 
@@ -172,7 +199,7 @@ func TestInitNeverModifiesExistingFiles(t *testing.T) {
 	}
 
 	code, out, _ := run(t, dir, "init", "--agent", "claude", "--check")
-	if code != ExitError || !strings.Contains(out, "missing  sdd.yaml") || !strings.Contains(out, "kept     .mcp.json") {
+	if code != ExitError || !strings.Contains(out, "missing  sdd.yaml") || !strings.Contains(out, "kept     .claude/settings.json") {
 		t.Errorf("check: %d\n%s", code, out)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "sdd.yaml")); err == nil {
@@ -184,8 +211,8 @@ func TestInitNeverModifiesExistingFiles(t *testing.T) {
 		if code != ExitOK {
 			t.Fatalf("%s: %s", agent, e)
 		}
-		if agent == "claude" && (!strings.Contains(out, "kept     .mcp.json (exists; not modified)") || !strings.Contains(out, `"sdd": {`) ||
-			!strings.Contains(out, "Bash(sdd spec approve *)") || !strings.Contains(out, "created  .claude/skills/sdd-spec/SKILL.md")) {
+		if agent == "claude" && (!strings.Contains(out, "kept     .claude/settings.json (exists; not modified)") || !strings.Contains(out, `"quipu@quipu-sdd": true`) ||
+			!strings.Contains(out, "Bash(sdd spec approve *)") || strings.Contains(out, ".mcp.json")) {
 			t.Errorf("claude output:\n%s", out)
 		}
 		if agent == "generic" && !strings.Contains(out, "kept     AGENTS.md") {
@@ -198,12 +225,7 @@ func TestInitNeverModifiesExistingFiles(t *testing.T) {
 		}
 	}
 
-	// A file that already has the integration counts as present.
 	dir2 := t.TempDir()
-	os.WriteFile(filepath.Join(dir2, ".mcp.json"), []byte(`{"mcpServers":{"sdd":{"command":"/usr/local/bin/sdd","args":["mcp"]}}}`), 0o644)
-	if _, out, _ := run(t, dir2, "init", "--agent", "claude"); !strings.Contains(out, "ok       .mcp.json") {
-		t.Errorf("an existing sdd server must be accepted:\n%s", out)
-	}
 	if _, out, _ := run(t, dir2, "init", "--agent", "generic"); !strings.Contains(out, "created  AGENTS.md") {
 		t.Errorf("AGENTS.md:\n%s", out)
 	}
@@ -287,9 +309,6 @@ func TestInitAgentsCodexAndAntigravity(t *testing.T) {
 	if code, out, _ := run(t, dir, "init", "--agent", "codex,antigravity", "--check"); code != ExitOK || !strings.Contains(out, "Everything is in place") {
 		t.Errorf("check after init: %d\n%s", code, out)
 	}
-	// Claude Code keeps $ARGUMENTS in its own copy of the skills.
-	run(t, dir, "init", "--agent", "claude")
-	contains(t, read(".claude/skills/sdd-spec/SKILL.md"), "Feature (a name or a description): $ARGUMENTS")
 	if code, _, _ := run(t, dir, "init", "--agent", "cursor"); code != ExitUsage {
 		t.Errorf("unknown agent: exit %d", code)
 	}

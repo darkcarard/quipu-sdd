@@ -167,7 +167,7 @@ func TestApproveChainAndStaleness(t *testing.T) {
 	if !f.Sync().HasErrors() {
 		t.Error("sync must fail on modified and stale artifacts")
 	}
-	if !strings.Contains(f.Next(), "sdd spec approve user-signup --functional") {
+	if !strings.Contains(f.Next(), "/sdd approve spec user-signup") {
 		t.Errorf("next = %q", f.Next())
 	}
 
@@ -271,7 +271,7 @@ func TestBaselineFeature(t *testing.T) {
 	if b, _ := os.ReadFile(path); !strings.Contains(string(b), `origin: "existing"`) {
 		t.Errorf("the functional spec must be marked as existing:\n%s", b)
 	}
-	if f := load(t, l); !f.Baseline() || f.State.Origin != OriginExisting || !strings.Contains(f.Next(), "/sdd-adopt") {
+	if f := load(t, l); !f.Baseline() || f.State.Origin != OriginExisting || !strings.Contains(f.Next(), "/sdd adopt") {
 		t.Errorf("baseline = %v, origin %q, next %q", f.Baseline(), f.State.Origin, f.Next())
 	}
 

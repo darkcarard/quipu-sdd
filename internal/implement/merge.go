@@ -55,7 +55,7 @@ func Merge(ctx context.Context, s *Session) (Merged, error) {
 	head, berr := repo.Run(ctx, "rev-parse", "--verify", "--quiet", "refs/heads/"+out.Branch)
 	if berr == nil {
 		if v := s.run().ValidatedSHA; v != "" && v != head {
-			return out, fmt.Errorf("%s moved since it was validated (%s, now %s): run `sdd validate %s` again", out.Branch, short(v), short(head), f.Name)
+			return out, fmt.Errorf("%s moved since it was validated (%s, now %s): run `/sdd validate %s` again", out.Branch, short(v), short(head), f.Name)
 		}
 		target = head
 	}
@@ -76,14 +76,14 @@ func Merge(ctx context.Context, s *Session) (Merged, error) {
 			return out, err
 		}
 		if len(dirty) > 0 {
-			return out, fmt.Errorf("the worktree has uncommitted changes (%s): they are not part of the validated branch; remove them or use `sdd clean %s --force`", strings.Join(dirty, ", "), f.Name)
+			return out, fmt.Errorf("the worktree has uncommitted changes (%s): they are not part of the validated branch; remove them or use `/sdd clean %s --force`", strings.Join(dirty, ", "), f.Name)
 		}
 	}
 
 	if !out.Already {
 		msg := fmt.Sprintf("Merge %s: %s", out.Branch, f.Title())
 		if out.FF, err = repo.Merge(ctx, out.Branch, msg); err != nil {
-			return out, fmt.Errorf("could not merge %s into %s, nothing was changed: %w\nResolve it by hand (e.g. `git -C %s merge %s`), then run `sdd merge %s` again to record it", out.Branch, into, err, f.Layout.Root, out.Branch, f.Name)
+			return out, fmt.Errorf("could not merge %s into %s, nothing was changed: %w\nResolve it by hand (e.g. `git -C %s merge %s`), then run `/sdd merge %s` again to record it", out.Branch, into, err, f.Layout.Root, out.Branch, f.Name)
 		}
 	}
 	if out.SHA, err = repo.Run(ctx, "rev-parse", "HEAD"); err != nil {

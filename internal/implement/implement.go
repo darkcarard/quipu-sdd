@@ -284,9 +284,9 @@ func (s *Session) openGroup(ctx context.Context, wt *workspace.Worktree) (*state
 	}
 	switch g.Status {
 	case workflow.GroupAwaitingReview:
-		return nil, fmt.Sprintf("%s awaits the user's review: stop and ask the user to run `sdd review %s`", g.ID, g.ID), nil
+		return nil, fmt.Sprintf("%s awaits the user's review: stop and ask the user to run `/sdd review %s`", g.ID, g.ID), nil
 	case workflow.GroupFailed:
-		return nil, fmt.Sprintf("%s failed verification %d times: stop and ask the user to inspect it and run `sdd revise %s -m \"<guidance>\"`",
+		return nil, fmt.Sprintf("%s failed verification %d times: stop and ask the user to inspect it and run `/sdd revise %s <guidance>`",
 			g.ID, g.Attempts, g.ID), nil
 	case workflow.GroupPending:
 		head, err := wt.Head(ctx)
@@ -713,7 +713,7 @@ func GroupVerify(ctx context.Context, s *Session) (Verified, error) {
 		}
 		if s.Limits.MaxFixAttempts > 0 && g.Attempts >= s.Limits.MaxFixAttempts {
 			g.Status, out.Failed = workflow.GroupFailed, true
-			out.Next = fmt.Sprintf("stop: %s failed verification %d times; tell the user, who decides with `sdd revise %s -m \"<guidance>\"`",
+			out.Next = fmt.Sprintf("stop: %s failed verification %d times; tell the user, who decides with `/sdd revise %s <guidance>`",
 				g.ID, g.Attempts, g.ID)
 		} else {
 			out.Next = fmt.Sprintf("fix the failures in the worktree, then call group_verify again (attempt %d of %d)", g.Attempts+1, s.Limits.MaxFixAttempts)
@@ -758,7 +758,7 @@ func GroupVerify(ctx context.Context, s *Session) (Verified, error) {
 	}
 	_ = s.record(journal.Event{Action: "group.committed", Status: journal.Info, IDs: append([]string{g.ID}, tasks...),
 		Detail: short(sha) + " " + out.Subject})
-	out.Next = fmt.Sprintf("stop: %s is committed and awaits the user's review; ask the user to run `sdd review %s` (optionally %s first, for an expert review)", g.ID, g.ID, feature.Skill("sdd-review", g.ID))
+	out.Next = fmt.Sprintf("stop: %s is committed and awaits the user's review; ask the user to run `/sdd review %s` (optionally %s first, for an expert review)", g.ID, g.ID, feature.Skill("expert-review", g.ID))
 	return out, s.save()
 }
 

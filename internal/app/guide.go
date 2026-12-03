@@ -14,11 +14,19 @@ import (
 	"github.com/darkcarard/quipu-sdd/internal/workflow"
 )
 
-//go:embed guides/*.md
+//go:embed guides/*.md guides/sdd/*.md
 var guides embed.FS
 
 // GuideTopics are the topics `sdd guide` serves.
 var GuideTopics = []string{"workflow", "functional", "technical", "plan", "implement", "adopt", "change"}
+
+// RouterTopics map each agent subcommand of the Claude Code plugin's `/sdd`
+// skill (served as guide topic `sdd-<subcommand>`) to the guide its steps
+// lead into; "" when the steps stand alone.
+var RouterTopics = map[string]string{
+	"spec": "functional", "tech": "technical", "plan": "plan", "implement": "implement",
+	"change": "change", "adopt": "adopt", "expert-review": "", "deep-review": "",
+}
 
 // upcoming are guide topics that arrive with a later milestone.
 var upcoming = map[string]string{}
@@ -32,6 +40,16 @@ func WorkflowGuide() string {
 // Guide returns the instructions for drafting an artifact (topic), followed by
 // the project's template and, when arg names a feature, its current status.
 func (a *App) Guide(topic, arg string) (string, error) {
+	if sub, ok := strings.CutPrefix(topic, "sdd-"); ok {
+		if base, ok := RouterTopics[sub]; ok {
+			steps, err := guides.ReadFile("guides/sdd/" + sub + ".md")
+			if err != nil || base == "" {
+				return string(steps), err
+			}
+			rest, err := a.Guide(base, arg)
+			return string(steps) + "\n---\n\n" + rest, err
+		}
+	}
 	switch topic {
 	case "workflow":
 		return WorkflowGuide(), nil
@@ -63,7 +81,7 @@ func (a *App) Guide(topic, arg string) (string, error) {
 		if m, ok := upcoming[topic]; ok {
 			return "", fmt.Errorf("the %s guide is not available yet (planned for %s, see docs/ROADMAP.md)", topic, m)
 		}
-		return "", fmt.Errorf("unknown guide topic %q (use %s)", topic, strings.Join(GuideTopics, ", "))
+		return "", fmt.Errorf("unknown guide topic %q (use %s, or sdd-<subcommand> for /sdd)", topic, strings.Join(GuideTopics, ", "))
 	}
 	b, err := guides.ReadFile("guides/" + topic + ".md")
 	if err != nil {

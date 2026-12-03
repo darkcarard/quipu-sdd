@@ -537,7 +537,7 @@ func Validate(ctx context.Context, f *feature.Feature, who feature.Identity, now
 	}
 	out.Next = f.Next()
 	if !out.Passed {
-		out.Next = fmt.Sprintf("fix the problems in %s (or revise the specs), then run `sdd validate %s` again", out.Report, f.Name)
+		out.Next = fmt.Sprintf("fix the problems in %s (or revise the specs), then run `/sdd validate %s` again", out.Report, f.Name)
 	}
 	return out, nil
 }
@@ -550,7 +550,7 @@ func removeLeftover(ctx context.Context, f *feature.Feature, wt *workspace.Workt
 	case err != nil:
 		return false, fmt.Sprintf("the leftover worktree %s was kept: %v", f.State.Worktree, err)
 	case len(dirty) > 0:
-		return false, fmt.Sprintf("the leftover worktree .sdd/worktrees/%s was kept: it has uncommitted changes (%s); remove it with `sdd clean %s --force` if you do not need them",
+		return false, fmt.Sprintf("the leftover worktree .sdd/worktrees/%s was kept: it has uncommitted changes (%s); remove it with `/sdd clean %s --force` if you do not need them",
 			f.Name, strings.Join(dirty, ", "), f.Name)
 	}
 	if err := workspace.Remove(ctx, f.Layout.Root, wt.Dir, false); err != nil {

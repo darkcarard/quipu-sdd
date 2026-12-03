@@ -9,7 +9,7 @@ A functional spec says **what** the system must do and **why**, for one feature.
 3. Write the sections in the file as you go, so the draft is always on disk.
 4. Anything still undecided goes under **Open Questions** as a bullet. Approval requires that section to be empty, so resolve each one with the user.
 5. After every edit, call `lint` for the feature and fix every error. Fix warnings too, or tell the user why one should stay.
-6. When lint passes and the user is satisfied, ask them to run `sdd spec approve <feature> --functional`. Never run it yourself.
+6. When lint passes and the user is satisfied, ask them to approve it with `/sdd approve spec <feature>`. Never run it yourself.
 
 ## Format rules (checked by lint)
 

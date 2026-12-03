@@ -51,7 +51,7 @@ func New(a *app.App) *mcp.Server {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "guide",
-		Description: "Drafting rules and template for a topic: workflow, functional, technical, plan (adds the coverage checklist), implement, adopt or change (fixes and amendments of merged features). Pass the feature for its status. Call before drafting.",
+		Description: "Drafting rules and template for a topic: workflow, functional, technical, plan (adds the coverage checklist), implement, adopt or change (fixes and amendments of merged features); sdd-<subcommand> for the steps of a /sdd subcommand. Pass the feature for its status. Call before drafting.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in guideArgs) (*mcp.CallToolResult, any, error) {
 		return text(a.Guide(in.Topic, in.Feature))
@@ -197,7 +197,7 @@ type requiredFeatureArg struct {
 }
 
 type guideArgs struct {
-	Topic   string `json:"topic" jsonschema:"workflow, functional, technical, plan, implement, adopt or change"`
+	Topic   string `json:"topic" jsonschema:"workflow, functional, technical, plan, implement, adopt, change or sdd-<subcommand>"`
 	Feature string `json:"feature,omitempty" jsonschema:"feature whose status to include"`
 }
 

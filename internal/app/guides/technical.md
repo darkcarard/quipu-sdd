@@ -9,7 +9,7 @@ A technical spec says **how** the approved functional spec will be built. It can
 3. Propose the architecture and components to the user and agree on the significant decisions before writing them down.
 4. Fill in the frontmatter: `language` selects the profile `.sdd/profiles/<language>.md` (read it if it exists), and `commands` must be the project's real commands: `build`, `lint` and `test` are required; `integration` runs the integration tests (leave it empty only if there are none, and tell the user).
 5. After every edit, call `lint` and `sync_check` for the feature and fix every error.
-6. When both pass and the user is satisfied, ask them to run `sdd spec approve <feature> --technical`. Never run it yourself. (Approval stamps `functional_hash` automatically; do not edit it.)
+6. When both pass and the user is satisfied, ask them to approve it with `/sdd approve tech <feature>`. Never run it yourself. (Approval stamps `functional_hash` automatically; do not edit it.)
 
 ## Format rules (checked by lint and sync)
 

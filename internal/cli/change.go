@@ -100,8 +100,8 @@ func (a *App) runFix(ctx context.Context, args []string) error {
 			return nil
 		}
 		fmt.Fprintf(a.Stdout, "approved fix %s (%s)\n", r.ID, r.File)
-		fmt.Fprintf(a.Stdout, "It is a fix: the code changes to meet %s and the specs do not change. If the expected behavior is not what %s says, drop it (`sdd fix drop %s %s`) and make it an amendment.\n",
-			strings.Join(r.Anchors, ", "), strings.Join(r.Anchors, ", "), r.Feature, r.ID)
+		fmt.Fprintf(a.Stdout, "It is a fix: the code changes to meet %s and the specs do not change. If the expected behavior is not what %s says, drop it (`/sdd drop %s %s`) and make it an amendment.\n",
+			strings.Join(r.Anchors, ", "), strings.Join(r.Anchors, ", "), r.ID, r.Feature)
 		switch {
 		case r.CommitNote != "":
 			fmt.Fprintf(a.Stdout, "warning: %s\n", r.CommitNote)

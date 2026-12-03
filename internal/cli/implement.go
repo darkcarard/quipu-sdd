@@ -11,6 +11,7 @@ import (
 	"github.com/darkcarard/quipu-sdd/internal/app"
 	"github.com/darkcarard/quipu-sdd/internal/diffview"
 	"github.com/darkcarard/quipu-sdd/internal/feature"
+	"github.com/darkcarard/quipu-sdd/internal/version"
 	"github.com/darkcarard/quipu-sdd/internal/workspace"
 )
 
@@ -130,7 +131,7 @@ func (a *App) runReview(ctx context.Context, args []string) error {
 	fs := a.newFlagSet("review")
 	diff := fs.Bool("diff", false, "print the full diff here instead of opening it in an editor")
 	noOpen := fs.Bool("no-open", false, "do not open the diff in an editor; show only the summary")
-	brief := fs.Bool("context", false, "print the brief for an agent review: of the group (what /sdd-review uses), or with a feature, a deep review of it (what /sdd-deep-review uses)")
+	brief := fs.Bool("context", false, "print the brief for an agent review: of the group (what /sdd expert-review uses), or with a feature, a deep review of it (what /sdd deep-review uses)")
 	arg, err := a.optionalTarget(fs, args, reviewUsage)
 	if err != nil {
 		return err
@@ -177,7 +178,7 @@ func (a *App) runReview(ctx context.Context, args []string) error {
 				return err
 			}
 		case res.Total > res.Opened:
-			note = fmt.Sprintf("Opened the first %d of %d changed files side by side in %s (all of them: `sdd review %s --diff`).", res.Opened, res.Total, name, r.Group.ID)
+			note = fmt.Sprintf("Opened the first %d of %d changed files side by side in %s (all of them: `/sdd review %s --diff`).", res.Opened, res.Total, name, r.Group.ID)
 		case res.Total == 1:
 			note = "Opened the changed file side by side in " + name + "."
 		default:
@@ -235,7 +236,7 @@ func (a *App) runRevise(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.Stdout, "%s is back in progress with your feedback (revision %d).\n\nNext: %s; the agent gets the feedback from task_next.\n", g.ID, g.Revisions, feature.Skill("sdd-implement", g.Feature))
+	fmt.Fprintf(a.Stdout, "%s is back in progress with your feedback (revision %d).\n\nNext: %s; the agent gets the feedback from task_next.\n", g.ID, g.Revisions, feature.Skill("implement", g.Feature))
 	return nil
 }
 
@@ -321,9 +322,19 @@ func (a *App) runValidate(ctx context.Context, args []string) error {
 // Antigravity): a Bash call that runs a human-only command, even inside a
 // wrapper, is denied; it needs no project. user-prompt-submit (Claude Code):
 // a prompt that starts with `/sdd <human action>` is carried out as the user.
+// session-start <plugin version> (the Claude Code plugin): reports a plugin
+// and binary of different minor versions.
 func (a *App) runHook(ctx context.Context, args []string) error {
+	const usage = "sdd hook pre-tool-use|user-prompt-submit|session-start <plugin version>   (reads the hook's JSON on stdin)"
+	if len(args) == 2 && args[0] == "session-start" {
+		if reply := sessionStartReply(args[1], version.Version); reply != nil {
+			_, err := a.Stdout.Write(reply)
+			return err
+		}
+		return nil
+	}
 	if len(args) != 1 || (args[0] != "pre-tool-use" && args[0] != "user-prompt-submit") {
-		return a.usageErr("sdd hook pre-tool-use|user-prompt-submit   (reads the hook's JSON on stdin)")
+		return a.usageErr(usage)
 	}
 	in, err := readHookInput(a.Stdin)
 	if err != nil || in == nil {

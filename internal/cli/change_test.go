@@ -29,7 +29,7 @@ func TestFixLane(t *testing.T) {
 	contains(t, mustRun(t, dir, ExitError, "fix", "new", f, "AC-099", "--title", "Missing"), "AC-099 is not defined")
 	contains(t, mustRun(t, dir, ExitError, "fix", "new", f, "FR-001", "--title", "Not an AC"), "FR-001 is not an acceptance criterion")
 	contains(t, mustRun(t, dir, ExitOK, "fix", "new", f, "ac-002", "--title", "Emails differing in case are accepted"),
-		"created specs/user-signup/fixes/F1.md: fix F1 of user-signup, anchored to AC-002", "`sdd fix approve user-signup F1`")
+		"created specs/user-signup/fixes/F1.md: fix F1 of user-signup, anchored to AC-002", "`/sdd approve F1`")
 	record := filepath.Join(dir, "specs", f, "fixes", "F1.md")
 	content, _ := os.ReadFile(record)
 	contains(t, string(content), "id: F1", "anchors: [AC-002]", "# F1: Emails differing in case are accepted", "- AC-002 (FR-001): Given an email that is already registered")
@@ -47,7 +47,7 @@ func TestFixLane(t *testing.T) {
 	if code := agent.Run(context.Background(), []string{"fix", "approve", f, "F1"}); code == ExitOK {
 		t.Fatal("the agent approved a fix")
 	}
-	contains(t, mustRun(t, dir, ExitOK, "fix", "approve", f, "F1"), "approved fix F1", "the specs do not change", "`sdd implement user-signup`")
+	contains(t, mustRun(t, dir, ExitOK, "fix", "approve", f, "F1"), "approved fix F1", "the specs do not change", "`/sdd implement user-signup`")
 	contains(t, git("log", "-1", "--format=%s", "main"), "sdd(user-signup): approve fix F1")
 	contains(t, mustRun(t, dir, ExitOK, "fix", "approve", f, "F1"), "already approved")
 
@@ -115,7 +115,7 @@ func TestAmendmentLane(t *testing.T) {
 	mustRun(t, dir, ExitOK, "merge", f)
 
 	contains(t, mustRun(t, dir, ExitOK, "amend", f, "--title", "Timely confirmation"),
-		"opened amendment A1 of user-signup", "## Amendment A1", "then the user approves, in order: `sdd plan approve user-signup`")
+		"opened amendment A1 of user-signup", "## Amendment A1", "then the user approves, in order: `/sdd approve plan user-signup`")
 	contains(t, mustRun(t, dir, ExitError, "amend", f, "--title", "Another"), "already has a change in progress")
 	contains(t, mustRun(t, dir, ExitError, "fix", "new", f, "AC-001", "--title", "x"), "already has a change in progress", "amendment A1")
 	contains(t, mustRun(t, dir, ExitOK, "status", f), "validated · amendment A1 drafting", "A1  amendment  drafting  Timely confirmation")
@@ -132,7 +132,7 @@ func TestAmendmentLane(t *testing.T) {
 		"- **AC-003:** Given a new account, when it is created, then a confirmation email is sent.",
 		"- ~~AC-003~~ (removed)\n- **AC-004:** Given a new account, when it is created, then a confirmation email is sent within one minute.", 1))
 	contains(t, mustRun(t, dir, ExitOK, "spec", "approve", f, "--functional"),
-		"amendment A1 adds AC-004 and retires AC-003: what user-signup requires changes", "none if the code already does it", "`sdd amend drop user-signup A1`")
+		"amendment A1 adds AC-004 and retires AC-003: what user-signup requires changes", "none if the code already does it", "`/sdd drop A1 user-signup`")
 	contains(t, git("log", "-1", "--format=%s", "main"), "sdd(user-signup): approve the functional spec (amendment A1)")
 	writeSpec(t, dir, "technical.md", strings.Replace(spec("technical.md"), "| AC-003 | integration | internal/mail |", "| AC-004 | integration | internal/mail |", 1))
 	contains(t, mustRun(t, dir, ExitOK, "spec", "approve", f, "--technical"), "part of amendment A1")
@@ -159,7 +159,7 @@ func TestAmendmentLane(t *testing.T) {
 	writeSpec(t, dir, "plan.md", strings.Replace(plan, "- covers: [FR-001, AC-001]", "- covers: [FR-001]", 1))
 	contains(t, mustRun(t, dir, ExitError, "plan", "approve", f), "the groups approved before amendment A1 changed")
 	writeSpec(t, dir, "plan.md", plan)
-	contains(t, mustRun(t, dir, ExitOK, "plan", "approve", f), "amendment A1 is approved", "`sdd implement user-signup`")
+	contains(t, mustRun(t, dir, ExitOK, "plan", "approve", f), "amendment A1 is approved", "`/sdd implement user-signup`")
 
 	// Its own worktree and branch, with only its groups.
 	mustRun(t, dir, ExitOK, "implement", f)
@@ -199,7 +199,7 @@ func TestRewordingAfterMerge(t *testing.T) {
 	// A wording fix of AC-001: refused without --erratum, accepted with it.
 	writeSpec(t, dir, "functional.md", strings.Replace(functional, "then an account is created.", "then the account is created.", 1))
 	contains(t, mustRun(t, dir, ExitError, "spec", "approve", f, "--functional"),
-		"rewords AC-001", "`sdd spec approve user-signup --functional --erratum`", "sdd amend user-signup")
+		"rewords AC-001", "`/sdd approve spec user-signup --erratum`", "sdd amend user-signup")
 	contains(t, mustRun(t, dir, ExitOK, "spec", "approve", f, "--functional", "--erratum"),
 		"erratum of a merged feature", "rewords AC-001 with the same meaning")
 

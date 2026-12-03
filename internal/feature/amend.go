@@ -151,7 +151,7 @@ func (f *Feature) DeltaText() string {
 	default:
 		fmt.Fprintf(&sb, ": what %s requires changes. Its plan groups go under \"## Amendment %s\" (none if the code already does it: approving the plan then closes it as spec-only)", f.Name, c.ID)
 	}
-	fmt.Fprintf(&sb, ". If the meaning should stay the same, it is an erratum, not an amendment: drop %s with `sdd amend drop %s %s` and remove its section from plan.md", c.ID, f.Name, c.ID)
+	fmt.Fprintf(&sb, ". If the meaning should stay the same, it is an erratum, not an amendment: drop %s with `/sdd drop %s %s` and remove its section from plan.md", c.ID, c.ID, f.Name)
 	return sb.String()
 }
 
@@ -282,7 +282,7 @@ func (f *Feature) amendmentNext(c *state.Change) string {
 		}
 	}
 	msg := fmt.Sprintf("amendment %s: describe the change in the specs (changed text, new IDs, retired ones struck through with ~~) and add its groups under \"## Amendment %s\" in specs/%s/plan.md (none if the code already does it: a spec-only amendment), with your agent (%s)",
-		c.ID, c.ID, f.Name, Skill("sdd-change", f.Name))
+		c.ID, c.ID, f.Name, Skill("change", f.Name))
 	if len(pending) > 0 {
 		msg += "; then the user approves, in order: " + strings.Join(pending, ", ")
 	}

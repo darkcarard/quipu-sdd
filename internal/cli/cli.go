@@ -247,6 +247,9 @@ func (a *App) runInit(_ context.Context, args []string) error {
 			return err
 		}
 		incomplete := a.report(results)
+		if slices.Contains(chosen, "claude") && a.reportObsolete() {
+			incomplete = true
+		}
 		for _, p := range missingTemplates {
 			fmt.Fprintf(a.Stdout, "missing  %s\n", rel(a.Dir, p))
 		}
@@ -255,6 +258,9 @@ func (a *App) runInit(_ context.Context, args []string) error {
 			return errFailed
 		}
 		fmt.Fprintln(a.Stdout, "Everything is in place.")
+		if slices.Contains(chosen, "claude") {
+			fmt.Fprintln(a.Stdout, "Each person installs the Quipu plugin once: "+agents.PluginInstall)
+		}
 		return nil
 	}
 
@@ -280,6 +286,9 @@ func (a *App) runInit(_ context.Context, args []string) error {
 		}
 		a.report(results)
 	}
+	if slices.Contains(chosen, "claude") {
+		a.reportObsolete()
+	}
 
 	if len(chosen) == 0 {
 		fmt.Fprintln(a.Stdout, "\nSDD initialized. Next: sdd init --agent claude|codex|antigravity|generic, or sdd spec new <feature>")
@@ -292,11 +301,12 @@ func (a *App) runInit(_ context.Context, args []string) error {
 
 // agentReady is what to do once an agent's files are installed.
 var agentReady = map[string]string{
-	"claude": "Claude Code is set up. Restart it in this project and approve the `sdd` MCP server when asked;\n" +
-		"then start with /sdd-spec <feature or description>.",
-	"codex": "Codex is set up. Trust this project when Codex asks (it loads .codex/ only in trusted projects),\n" +
+	"claude": "Claude Code is set up. Each person on the project installs the Quipu plugin once:\n" +
+		"  " + agents.PluginInstall + "\n" +
+		"then restarts Claude Code here and starts with /sdd spec <feature or description> (/sdd help lists the rest).",
+	"codex": "Codex is set up (experimental: Codex support is frozen at v0.6). Trust this project when Codex asks (it loads .codex/ only in trusted projects),\n" +
 		"review and trust the sdd hook with /hooks, then start with $sdd-spec <feature or description>.",
-	"antigravity": "Antigravity is set up. Trust this folder when agy asks and check the sdd server with /mcp;\n" +
+	"antigravity": "Antigravity is set up (experimental: Antigravity support is frozen at v0.6). Trust this folder when agy asks and check the sdd server with /mcp;\n" +
 		"then start with /sdd-spec <feature or description>.",
 	"generic": "AGENTS.md explains the workflow to your agent. Register `sdd mcp` (stdio) as an MCP server if your agent supports it.",
 }
@@ -324,6 +334,16 @@ func (a *App) report(results []agents.Result) bool {
 		}
 	}
 	return attention
+}
+
+// reportObsolete lists the v0.6 Claude Code files the plugin replaces and
+// returns whether there were any. They are never deleted here.
+func (a *App) reportObsolete() bool {
+	old := agents.Obsolete(a.Dir)
+	for _, p := range old {
+		fmt.Fprintf(a.Stdout, "obsolete %s (from sdd v0.6; the Quipu plugin replaces it: delete it)\n", p)
+	}
+	return len(old) > 0
 }
 
 func rel(root, p string) string {

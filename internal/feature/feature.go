@@ -430,10 +430,8 @@ func (f *Feature) Baseline() bool {
 
 // ApproveCommand returns the command that approves an artifact.
 func ApproveCommand(feature string, a workflow.Artifact) string {
-	if a == workflow.Plan {
-		return "sdd plan approve " + feature
-	}
-	return fmt.Sprintf("sdd spec approve %s --%s", feature, a)
+	word := map[workflow.Artifact]string{workflow.Functional: "spec", workflow.Technical: "tech", workflow.Plan: "plan"}[a]
+	return "/sdd approve " + word + " " + feature
 }
 
 // Journal opens the feature journal.
@@ -455,11 +453,11 @@ func (f *Feature) RenderLog() error {
 
 // Skill names an agent command: `/name args` in Claude Code and Antigravity,
 // `$name args` in Codex.
-func Skill(name, args string) string {
+func Skill(sub, args string) string {
 	if args != "" {
 		args = " " + args
 	}
-	return fmt.Sprintf("`/%s%s` in your agent (`$%s` in Codex)", name, args, name)
+	return fmt.Sprintf("`/sdd %s%s`", sub, args)
 }
 
 // Next returns the next command (or action) for the feature, as shown by `sdd status`.
@@ -477,34 +475,34 @@ func (f *Feature) Next() string {
 	switch f.Phase {
 	case workflow.FunctionalDrafting:
 		if f.Baseline() && f.Files[workflow.Functional].Exists && f.Statuses[workflow.Functional] == workflow.StatusDraft {
-			return fmt.Sprintf("document the existing behavior in specs/%s/functional.md with your agent (%s), then the user approves it with `%s`", n, Skill("sdd-adopt", ""), ApproveCommand(n, workflow.Functional))
+			return fmt.Sprintf("document the existing behavior in specs/%s/functional.md with your agent (%s), then the user approves it with `%s`", n, Skill("adopt", ""), ApproveCommand(n, workflow.Functional))
 		}
 		if !f.Files[workflow.Functional].Exists {
-			return fmt.Sprintf("draft the functional spec with your agent (%s) or create it with `sdd spec new %s`", Skill("sdd-spec", n), n)
+			return fmt.Sprintf("draft the functional spec with your agent (%s) or create it with `sdd spec new %s`", Skill("spec", n), n)
 		}
 		return edit(workflow.Functional)
 	case workflow.FunctionalApproved:
-		return fmt.Sprintf("draft the technical spec with your agent (%s) or create it with `sdd spec new %s --technical`", Skill("sdd-tech", n), n)
+		return fmt.Sprintf("draft the technical spec with your agent (%s) or create it with `sdd spec new %s --technical`", Skill("tech", n), n)
 	case workflow.TechnicalDrafting:
 		return edit(workflow.Technical)
 	case workflow.TechnicalApproved:
 		if f.Baseline() {
-			return fmt.Sprintf("re-approve the technical spec with `sdd spec approve %s --technical`", n)
+			return fmt.Sprintf("re-approve the technical spec with `%s`", ApproveCommand(n, workflow.Technical))
 		}
-		return fmt.Sprintf("draft the plan with your agent (%s) or create it with `sdd plan new %s`", Skill("sdd-plan", n), n)
+		return fmt.Sprintf("draft the plan with your agent (%s) or create it with `sdd plan new %s`", Skill("plan", n), n)
 	case workflow.PlanDrafting:
 		return edit(workflow.Plan)
 	case workflow.PlanApproved:
-		return fmt.Sprintf("start implementing with `sdd implement %s` (creates the worktree and branch sdd/%s), then %s", n, n, Skill("sdd-implement", n))
+		return fmt.Sprintf("start implementing with %s (creates the worktree and branch sdd/%s)", Skill("implement", n), n)
 	case workflow.Implementing:
 		return groupsNext(n, n, f.State.Groups)
 	case workflow.Implemented:
-		return fmt.Sprintf("run `sdd validate %s` (integration tests and every consistency check; writes report.md)", n)
+		return fmt.Sprintf("run `/sdd validate %s` (integration tests and every consistency check; writes report.md)", n)
 	case workflow.Baselined:
 		if c := f.State.OpenChange(); c != nil {
 			return f.changeNext(c)
 		}
-		return fmt.Sprintf("nothing: the baseline is approved. New features that build on this code declare `depends_on: [%s]`; to fix a defect against one of its criteria, use %s", n, Skill("sdd-change", n))
+		return fmt.Sprintf("nothing: the baseline is approved. New features that build on this code declare `depends_on: [%s]`; to fix a defect against one of its criteria, use %s", n, Skill("change", n))
 	case workflow.Validated:
 		if c := f.State.OpenChange(); c != nil && f.Merged() {
 			return f.changeNext(c)
@@ -516,18 +514,18 @@ func (f *Feature) Next() string {
 			}
 			var todo []string
 			if f.WorktreeExists() {
-				todo = append(todo, fmt.Sprintf("remove the leftover worktree with `sdd clean %s`", n))
+				todo = append(todo, fmt.Sprintf("remove the leftover worktree with `/sdd clean %s`", n))
 			}
 			if f.BranchExists() {
 				todo = append(todo, fmt.Sprintf("delete the branch with `git branch -d sdd/%s` once you no longer need it", n))
 			}
-			change := fmt.Sprintf(". To fix or change it, use %s", Skill("sdd-change", n))
+			change := fmt.Sprintf(". To fix or change it, use %s", Skill("change", n))
 			if len(todo) == 0 {
 				return fmt.Sprintf("nothing: sdd/%s was merged into %s%s", n, m.Into, change)
 			}
 			return fmt.Sprintf("nothing: sdd/%s was merged into %s; %s%s", n, m.Into, strings.Join(todo, ", and "), change)
 		}
-		return fmt.Sprintf("merge it with `sdd merge %s` (into the branch checked out in the project, from any directory; removes the worktree), or merge sdd/%s your own way (PR, rebase) and then run `sdd merge %s` to record it", n, n, n)
+		return fmt.Sprintf("merge it with `/sdd merge %s` (into the branch checked out in the project, from any directory; removes the worktree), or merge sdd/%s your own way (PR, rebase) and then run `/sdd merge %s` to record it", n, n, n)
 	}
 	return ""
 }
@@ -540,15 +538,15 @@ func groupsNext(feature, worktree string, groups []state.GroupState) string {
 		case workflow.GroupApproved:
 			continue
 		case workflow.GroupAwaitingReview:
-			return fmt.Sprintf("review %s with `sdd review %s`, then `sdd approve %s` or `sdd revise %s -m \"<what to change>\"`", g.ID, g.ID, g.ID, g.ID)
+			return fmt.Sprintf("review %s with `/sdd review %s`, then `/sdd approve %s` or `/sdd revise %s <what to change>`", g.ID, g.ID, g.ID, g.ID)
 		case workflow.GroupFailed:
-			return fmt.Sprintf("%s failed verification: inspect .sdd/worktrees/%s, then give the agent guidance with `sdd revise %s -m \"<guidance>\"`", g.ID, worktree, g.ID)
+			return fmt.Sprintf("%s failed verification: inspect .sdd/worktrees/%s, then give the agent guidance with `/sdd revise %s <guidance>`", g.ID, worktree, g.ID)
 		case workflow.GroupInProgress:
-			return fmt.Sprintf("continue %s with your agent (%s)", g.ID, Skill("sdd-implement", feature))
+			return fmt.Sprintf("continue %s with your agent (%s)", g.ID, Skill("implement", feature))
 		}
-		return fmt.Sprintf("start %s with your agent (%s)", g.ID, Skill("sdd-implement", feature))
+		return fmt.Sprintf("start %s with your agent (%s)", g.ID, Skill("implement", feature))
 	}
-	return fmt.Sprintf("continue with your agent (%s)", Skill("sdd-implement", feature))
+	return fmt.Sprintf("continue with your agent (%s)", Skill("implement", feature))
 }
 
 // changeNext is the next step of the feature's open fix or amendment.
@@ -557,17 +555,17 @@ func (f *Feature) changeNext(c *state.Change) string {
 	switch c.Phase {
 	case workflow.ChangeDrafting:
 		if c.Kind == state.Fix {
-			return fmt.Sprintf("review %s, then the user approves the fix with `sdd fix approve %s %s`", FixRel(n, c.ID), n, c.ID)
+			return fmt.Sprintf("review %s, then the user approves the fix with `/sdd approve %s`", FixRel(n, c.ID), c.ID)
 		}
 		return f.amendmentNext(c)
 	case workflow.ChangeApproved:
-		return fmt.Sprintf("start %s with `sdd implement %s` (creates the worktree and branch sdd/%s-%s), then %s", c.ID, n, n, c.ID, Skill("sdd-implement", n))
+		return fmt.Sprintf("start %s with %s (creates the worktree and branch sdd/%s-%s)", c.ID, Skill("implement", n), n, c.ID)
 	case workflow.Implementing:
 		return groupsNext(n, n+"-"+c.ID, c.Groups)
 	case workflow.Implemented:
-		return fmt.Sprintf("run `sdd validate %s` (validates %s: integration tests and every consistency check)", n, c.ID)
+		return fmt.Sprintf("run `/sdd validate %s` (validates %s: integration tests and every consistency check)", n, c.ID)
 	case workflow.Validated:
-		return fmt.Sprintf("merge %s with `sdd merge %s` (into the branch checked out in the project; removes its worktree)", c.ID, n)
+		return fmt.Sprintf("merge %s with `/sdd merge %s` (into the branch checked out in the project; removes its worktree)", c.ID, n)
 	}
 	return fmt.Sprintf("%s %s is %s", c.Kind, c.ID, c.Phase)
 }

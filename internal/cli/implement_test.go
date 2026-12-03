@@ -56,10 +56,10 @@ func TestImplementWorkflowCLI(t *testing.T) {
 		os.WriteFile(filepath.Join(wt, rel), []byte("x\n"), 0o644)
 	}
 
-	contains(t, mustRun(t, dir, ExitOK, "status", sddtest.Feature), "start implementing with `sdd implement user-signup`")
+	contains(t, mustRun(t, dir, ExitOK, "status", sddtest.Feature), "start implementing with `/sdd implement user-signup`")
 	contains(t, mustRun(t, dir, ExitError, "task", "next", sddtest.Feature), "not being implemented")
 	contains(t, mustRun(t, dir, ExitOK, "implement", sddtest.Feature),
-		"created worktree .sdd/worktrees/user-signup on branch sdd/user-signup", "G1: Domain model is in progress", "/sdd-implement user-signup")
+		"created worktree .sdd/worktrees/user-signup on branch sdd/user-signup", "G1: Domain model is in progress", "/sdd implement user-signup")
 
 	contains(t, mustRun(t, dir, ExitOK, "task", "next", sddtest.Feature),
 		"Task T1.1: User entity", "Worktree:  "+wt, "- AC-001 (FR-001): Given a new email", "Language profile (.sdd/profiles/go.md)")
@@ -74,20 +74,20 @@ func TestImplementWorkflowCLI(t *testing.T) {
 
 	out := mustRun(t, dir, ExitOK, "status", sddtest.Feature)
 	contains(t, out, "Implementation (worktree .sdd/worktrees/user-signup, branch sdd/user-signup):",
-		"G1   awaiting-review  1/1 tasks  Domain model", "Next: review G1 with `sdd review G1`")
+		"G1   awaiting-review  1/1 tasks  Domain model", "Next: review G1 with `/sdd review G1`")
 	contains(t, mustRun(t, dir, ExitOK, "review", "g1", "--diff"),
 		"Group G1: Domain model  [awaiting-review]", "agent: User entity", "internal/signup/user.go", "test:       passed")
 	// Without an editor (SDD_REVIEW_EDITOR=none in TestMain) the diff is printed.
 	contains(t, mustRun(t, dir, ExitOK, "review"), "Showing the diff here: review.editor is none", "+++ b/internal/signup/user.go",
-		"`/sdd-review G1` in your agent")
+		"`/sdd expert-review G1`")
 	contains(t, mustRun(t, dir, ExitOK, "review", "G1", "--no-open"), "Group G1: Domain model")
 	os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte("# Rules\n"), 0o644)
 	contains(t, mustRun(t, dir, ExitOK, "review", "G1", "--context"), "# Group review: user-signup G1 (Domain model)",
-		"covers AC-001 (FR-001)", "Review as a senior go engineer", "Project guardrails: CLAUDE.md", ".sdd/features/user-signup/reviews/G1.md", "`sdd approve G1`")
+		"covers AC-001 (FR-001)", "Review as a senior go engineer", "Project guardrails: CLAUDE.md", ".sdd/features/user-signup/reviews/G1.md", "`/sdd approve G1`")
 	mustRun(t, dir, ExitUsage, "review", "G1", "--context", "--diff")
 	contains(t, mustRun(t, dir, ExitError, "approve", "G2"), "no feature being implemented has G2 as its current group")
 	contains(t, mustRun(t, dir, ExitUsage, "revise", "G1"), "feedback is required", `usage: sdd revise [<group> | <feature>] -m "<feedback>"`)
-	contains(t, mustRun(t, dir, ExitOK, "revise", "G1", "-m", "Add a doc comment"), "G1 is back in progress", "`/sdd-implement user-signup` in your agent (`$sdd-implement` in Codex)")
+	contains(t, mustRun(t, dir, ExitOK, "revise", "G1", "-m", "Add a doc comment"), "G1 is back in progress", "`/sdd implement user-signup`")
 	contains(t, mustRun(t, dir, ExitOK, "task", "next", sddtest.Feature), "The user asked for changes:", "Add a doc comment")
 	mustRun(t, dir, ExitOK, "group", "verify", sddtest.Feature)
 	contains(t, mustRun(t, dir, ExitOK, "approve"), "approved G1", "start G2")
@@ -157,7 +157,7 @@ func validatedProject(t *testing.T) (string, string, func(args ...string) string
 		}
 		mustRun(t, dir, ExitOK, "task", "done", sddtest.Feature)
 		contains(t, mustRun(t, dir, ExitOK, "group", "verify", sddtest.Feature), "sdd review "+id)
-		contains(t, mustRun(t, wt, ExitOK, "review", id), "Group "+id, "`sdd approve "+id+"`")
+		contains(t, mustRun(t, wt, ExitOK, "review", id), "Group "+id, "`/sdd approve "+id+"`")
 		if id != "G2" {
 			contains(t, mustRun(t, wt, ExitOK, "approve", id), "approved "+id)
 			continue
@@ -170,7 +170,7 @@ func validatedProject(t *testing.T) (string, string, func(args ...string) string
 		contains(t, mustRun(t, wt, ExitOK, "approve", id), "approved "+id, "committed its review report")
 	}
 	contains(t, mustRun(t, dir, ExitError, "merge", sddtest.Feature), "only a validated feature can be merged")
-	contains(t, mustRun(t, dir, ExitOK, "validate", sddtest.Feature), "validation PASSED", "`sdd merge user-signup`")
+	contains(t, mustRun(t, dir, ExitOK, "validate", sddtest.Feature), "validation PASSED", "`/sdd merge user-signup`")
 	return dir, wt, git
 }
 
@@ -194,7 +194,7 @@ func TestApprovalCommitsAndMerge(t *testing.T) {
 	}
 	contains(t, mustRun(t, dir, ExitError, "merge", sddtest.Feature), "already merged into main")
 	contains(t, mustRun(t, dir, ExitError, "revise", sddtest.Feature, "-m", "Change it"),
-		"user-signup cannot be revised: it is merged", "sdd fix new user-signup <AC-###>", "approve the erratum", "sdd amend user-signup", "/sdd-change user-signup")
+		"user-signup cannot be revised: it is merged", "sdd fix new user-signup <AC-###>", "approve the erratum", "sdd amend user-signup", "/sdd change user-signup")
 	contains(t, mustRun(t, dir, ExitOK, "status", sddtest.Feature), "git branch -d sdd/user-signup")
 }
 
@@ -274,7 +274,7 @@ func TestErratumAfterMergeCLI(t *testing.T) {
 	}
 	git("branch", "-D", "sdd/user-signup")
 	out = mustRun(t, dir, ExitOK, "status", sddtest.Feature)
-	contains(t, out, "Next: nothing: sdd/user-signup was merged into main. To fix or change it, use `/sdd-change user-signup`")
+	contains(t, out, "Next: nothing: sdd/user-signup was merged into main. To fix or change it, use `/sdd change user-signup`")
 	if strings.Contains(out, "branch sdd/user-signup") || strings.Contains(out, "git branch -d") {
 		t.Errorf("status shows a deleted branch:\n%s", out)
 	}

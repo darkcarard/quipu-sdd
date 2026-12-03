@@ -234,7 +234,7 @@ func TestImplementationCycle(t *testing.T) {
 	if _, err := Merge(ctx, p.session(agent)); !errors.Is(err, ErrHumanOnly) {
 		t.Errorf("agent merge: %v", err)
 	}
-	if !strings.Contains(p.load().Next(), "`sdd review G1`, then `sdd approve G1`") {
+	if !strings.Contains(p.load().Next(), "`/sdd review G1`, then `/sdd approve G1`") {
 		t.Errorf("status next = %s", p.load().Next())
 	}
 
