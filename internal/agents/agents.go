@@ -37,6 +37,16 @@ type File struct {
 	satisfied func(existing []byte) bool
 	// Snippet is what to add by hand when the file exists but lacks the integration.
 	Snippet string
+	// earlier names the sdd version that wrote an existing file, when the
+	// file is exactly what that version wrote (so it can be deleted and
+	// written anew); "" otherwise.
+	earlier func(existing []byte) string
+}
+
+// OwnFile is a file the user is expected to edit (sdd.yaml): once it
+// exists, whatever it holds is theirs and counts as present.
+func OwnFile(path string, content []byte) File {
+	return File{Path: path, Content: content, satisfied: func([]byte) bool { return true }}
 }
 
 // Files returns the integration files of an agent. workflow is the text of the
@@ -151,6 +161,7 @@ func claudeFiles() ([]File, error) {
 			}
 			return true
 		},
+		earlier: v06Settings,
 		Snippet: "Add the Quipu marketplace and plugin:\n  \"extraKnownMarketplaces\": " + indentJSON(markets) +
 			",\n  \"enabledPlugins\": " + indentJSON(enabled) +
 			"\nthese rules under \"permissions\" (the deny rules keep approvals human-only):\n  \"allow\": " + indentJSON(allow) +
@@ -163,27 +174,107 @@ func indentJSON(v any) string {
 	return strings.ReplaceAll(strings.TrimSpace(string(mustJSON(v))), "\n", "\n  ")
 }
 
+// v06DeniedCommands are the commands sdd v0.6 (and earlier) denied in
+// .claude/settings.json.
+var v06DeniedCommands = []string{"sdd spec approve", "sdd plan approve", "sdd approve", "sdd revise", "sdd resume", "sdd clean", "sdd merge",
+	"sdd fix approve", "sdd fix drop", "sdd amend drop"}
+
+// v06Settings returns "sdd v0.6" when a .claude/settings.json holds only
+// what sdd v0.6 (or an earlier version) wrote: the sdd MCP tools allowed,
+// some of its deny rules, and its guard hook.
+func v06Settings(b []byte) string {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(b, &m) != nil {
+		return ""
+	}
+	for k := range m {
+		if k != "permissions" && k != "hooks" {
+			return ""
+		}
+	}
+	if h, ok := m["hooks"]; ok {
+		var got, want any
+		if json.Unmarshal(h, &got) != nil || json.Unmarshal(mustJSON(map[string]any{"PreToolUse": []any{hookConfig}}), &want) != nil ||
+			string(mustJSON(got)) != string(mustJSON(want)) {
+			return ""
+		}
+	}
+	var perms map[string][]string
+	if json.Unmarshal(m["permissions"], &perms) != nil {
+		return ""
+	}
+	for k, rules := range perms {
+		switch k {
+		case "allow":
+			if !slices.Equal(rules, []string{"mcp__sdd__*"}) {
+				return ""
+			}
+		case "deny":
+			for _, r := range rules {
+				c, ok := strings.CutPrefix(r, "Bash(")
+				if c, ok = strings.CutSuffix(c, " *)"); !ok || !slices.Contains(v06DeniedCommands, c) {
+					return ""
+				}
+			}
+		default:
+			return ""
+		}
+	}
+	return "sdd v0.6"
+}
+
+// Old is a v0.6 file, or an entry in one, that the Quipu plugin replaces.
+type Old struct {
+	Path   string // the file, or the directory with a trailing slash
+	Action string // what to do: "delete it", or which entry to remove
+}
+
 // Obsolete lists what an earlier `sdd init --agent claude` (v0.6) installed
 // that the Quipu plugin now provides: the /sdd-* skills, the reviewer
-// subagent and the sdd entry of .mcp.json. They are reported, never deleted.
-func Obsolete(root string) []string {
-	var out []string
+// subagent, the sdd entry of .mcp.json and the setting that enabled it.
+// They are reported, never deleted.
+func Obsolete(root string) []Old {
+	var out []Old
 	entries, _ := fs.ReadDir(files, "files/skills")
 	for _, e := range entries {
 		if p := ".claude/skills/" + e.Name(); exists(filepath.Join(root, p)) {
-			out = append(out, p+"/")
+			out = append(out, Old{p + "/", "delete it"})
 		}
 	}
 	if p := ".claude/agents/sdd-reviewer.md"; exists(filepath.Join(root, p)) {
-		out = append(out, p)
+		out = append(out, Old{p, "delete it"})
 	}
 	if b, err := os.ReadFile(filepath.Join(root, ".mcp.json")); err == nil && hasServer(b) {
-		out = append(out, ".mcp.json (its \"sdd\" server)")
+		act := `remove its "sdd" server`
+		if onlySdd(b, "mcpServers") {
+			act = "delete it (the sdd server is all it has)"
+		}
+		out = append(out, Old{".mcp.json", act})
+	}
+	if b, err := os.ReadFile(filepath.Join(root, ".claude/settings.local.json")); err == nil && enablesServer(b) {
+		act := `remove "sdd" from its enabledMcpjsonServers`
+		if onlySdd(b, "enabledMcpjsonServers") {
+			act = "delete it (that setting is all it has)"
+		}
+		out = append(out, Old{".claude/settings.local.json", act})
 	}
 	return out
 }
 
-func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+// onlySdd reports whether a JSON object has a single key, key, whose value
+// (an object or a list) holds only "sdd".
+func onlySdd(b []byte, key string) bool {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(b, &m) != nil || len(m) != 1 || m[key] == nil {
+		return false
+	}
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(m[key], &obj) == nil {
+		return len(obj) == 1 && obj["sdd"] != nil
+	}
+	var list []string
+	return json.Unmarshal(m[key], &list) == nil && slices.Equal(list, []string{"sdd"})
+}
 
 // hasServer reports whether an mcpServers JSON file registers the sdd server.
 func hasServer(b []byte) bool {
@@ -192,6 +283,16 @@ func hasServer(b []byte) bool {
 	}
 	return json.Unmarshal(b, &m) == nil && m.MCPServers["sdd"] != nil
 }
+
+// enablesServer reports whether Claude Code settings enable the sdd server of .mcp.json.
+func enablesServer(b []byte) bool {
+	var m struct {
+		Enabled []string `json:"enabledMcpjsonServers"`
+	}
+	return json.Unmarshal(b, &m) == nil && slices.Contains(m.Enabled, "sdd")
+}
+
+func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 const codexConfig = `# sdd (Quipu): the MCP server. Codex loads project config only in trusted projects.
 [mcp_servers.sdd]
@@ -290,6 +391,9 @@ const (
 type Result struct {
 	File   File
 	Status Status
+	// Earlier is set on a kept file that an earlier sdd wrote and nobody
+	// changed since ("sdd v0.6"): deleting it lets `sdd init` write the new one.
+	Earlier string
 }
 
 // Install creates the missing files under root. An existing file is never
@@ -302,17 +406,20 @@ func Install(root string, list []File, check bool) ([]Result, error) {
 		switch {
 		case err == nil:
 			ok := bytes.Equal(b, f.Content) || (f.satisfied != nil && f.satisfied(b))
-			if ok {
-				out = append(out, Result{f, Present})
-			} else {
-				out = append(out, Result{f, Kept})
+			switch {
+			case ok:
+				out = append(out, Result{File: f, Status: Present})
+			case f.earlier != nil:
+				out = append(out, Result{File: f, Status: Kept, Earlier: f.earlier(b)})
+			default:
+				out = append(out, Result{File: f, Status: Kept})
 			}
 			continue
 		case !errors.Is(err, os.ErrNotExist):
 			return out, err
 		}
 		if check {
-			out = append(out, Result{f, Missing})
+			out = append(out, Result{File: f, Status: Missing})
 			continue
 		}
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -321,7 +428,7 @@ func Install(root string, list []File, check bool) ([]Result, error) {
 		if err := writeNew(path, f.Content); err != nil {
 			return out, err
 		}
-		out = append(out, Result{f, Created})
+		out = append(out, Result{File: f, Status: Created})
 	}
 	return out, nil
 }
