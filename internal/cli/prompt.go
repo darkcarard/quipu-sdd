@@ -160,7 +160,7 @@ func lead(head, body string) string {
 }
 
 func blockReply(reason string) []byte {
-	return jsonLine(map[string]any{"decision": "block", "reason": reason})
+	return jsonLine(map[string]any{"decision": "block", "reason": reason, "suppressOriginalPrompt": true})
 }
 
 func jsonLine(v any) []byte {
