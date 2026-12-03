@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-agent="claude">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -248,16 +248,6 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; color: var(--mute
   .copy { transition: background .15s; }
 }
 
-/* Agent selector: commands and names adapt to the chosen agent. */
-.agent-pick { display: inline-flex; align-self: flex-start; width: fit-content; max-width: 100%; flex-wrap: wrap; gap: 4px; padding: 4px; margin-top: 6px; background: var(--sunken); border-radius: 999px; }
-.agent-pick button { font: inherit; font-size: 14px; font-weight: 500; border: 0; background: transparent; color: var(--muted); padding: 6px 14px; border-radius: 999px; cursor: pointer; }
-.agent-pick button:hover { color: var(--ink); }
-.agent-pick button[aria-pressed="true"] { background: var(--surface); color: var(--agent); box-shadow: 0 1px 2px rgb(0 0 0 / .14); }
-.agent-pick button:focus-visible { outline: 2px solid var(--agent); outline-offset: 2px; }
-[data-only] { display: none !important; }
-html[data-agent="claude"] [data-only~="claude"],
-html[data-agent="codex"] [data-only~="codex"],
-html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !important; }
 </style>
 </head>
 <body>
@@ -270,6 +260,7 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
       <a role="tab" href="#workflow">Workflow</a>
       <a role="tab" href="#setup">Set up</a>
       <a role="tab" href="#first-feature">First feature</a>
+      <a role="tab" href="#changes">Changes</a>
       <a role="tab" href="#existing">Existing projects</a>
       <a role="tab" href="#reference">Reference</a>
       <a role="tab" href="#help">Help</a>
@@ -291,7 +282,7 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
     </div>
     <div class="triad" aria-label="The three roles">
       <div class="role you"><div class="dot">You</div><div><b>You decide</b><span>Answer the agent's questions, approve specs and the plan, review every group of code.</span></div></div>
-      <div class="role agent"><div class="dot">AI</div><div><b>Your agent writes</b><span><span class="ag">Claude Code</span> drafts the specs and the plan, then writes the code task by task.</span></div></div>
+      <div class="role agent"><div class="dot">AI</div><div><b>Your agent writes</b><span>Claude Code drafts the specs and the plan, then writes the code task by task.</span></div></div>
       <div class="role sdd"><div class="dot">sdd</div><div><b>sdd checks</b><span>Creates the files, lints them, runs your build and tests, commits and logs. It never calls an AI model.</span></div></div>
     </div>
   </header>
@@ -300,11 +291,11 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
     <div class="head">
       <div class="eyebrow">What it is</div>
       <h2>One binary, four phases, no surprises</h2>
-      <p class="prose">Quipu is a command-line tool, <code>sdd</code>, that runs next to the coding agent you already use. Every change to your project starts as a <strong>feature</strong>: a written spec of what it must do, a technical design, a plan split into small tasks, and only then code. Each phase ends at a gate that only a person can open.</p>
+      <p class="prose">Quipu is a command-line tool, <code>sdd</code>, with a plugin for Claude Code: you type <code>/sdd …</code> and never leave the agent. Every change to your project starts as a <strong>feature</strong>: a written spec of what it must do, a technical design, a plan split into small tasks, and only then code. Each phase ends at a gate that only a person can open.</p>
     </div>
     <div class="principles">
-      <div class="principle"><h3>Uses your subscription</h3><p>The reasoning comes from <span class="ag">Claude Code</span>, under your own plan. <code>sdd</code> is deterministic and works offline.</p></div>
-      <div class="principle"><h3>Humans hold the gates</h3><p>Approvals are not available to the agent. Its permission rules and a hook deny them, even inside wrappers like <code>bash -c</code>, and <code>sdd</code> rejects them when they come from the agent. You approve in your terminal (<code>sdd approve G1</code>)<span data-only="claude">, or with <code>! sdd approve G1</code> inside <span class="ag">Claude Code</span></span>.</p></div>
+      <div class="principle"><h3>Uses your subscription</h3><p>The reasoning comes from Claude Code, under your own plan. <code>sdd</code> is deterministic and works offline.</p></div>
+      <div class="principle"><h3>Humans hold the gates</h3><p>You approve by typing <code>/sdd approve …</code> in Claude Code. Quipu's hook carries it out before the model sees the prompt, so the agent can never approve: its permission rules and a guard deny the commands, even inside wrappers like <code>bash -c</code>, and <code>sdd</code> rejects them when they come from the agent.</p></div>
       <div class="principle"><h3>Every line is traceable</h3><p>Requirement → design → task → commit → test. <code>sdd trace FR-001</code> shows the whole chain.</p></div>
     </div>
   </section>
@@ -316,7 +307,7 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
     <div class="head">
       <div class="eyebrow">The workflow</div>
       <h2>Four stations, with a gate at each</h2>
-      <p class="prose">A feature moves left to right. The agent drafts what is in each station; the amber gates are yours. If an approved document changes later, <code>sdd</code> flags everything that depends on it as stale.</p>
+      <p class="prose">A feature moves left to right, on its own branch <code>sdd/&lt;f&gt;</code> from the first spec to the merge, so your branch only changes when you merge it. The agent drafts what is in each station; the amber gates are yours. If an approved document changes later, <code>sdd</code> flags everything that depends on it as stale. Small changes that no spec describes take a shorter road: see <a href="#changes">Changes</a>.</p>
     </div>
     <div class="track-scroll">
       <div class="track">
@@ -328,7 +319,7 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
             <div class="file">functional.md <small>FR · NFR · AC</small></div>
             <div class="file">technical.md <small>ADR · commands</small></div>
           </div>
-          <div class="gate"><span class="label">Your gate ×2</span><code>sdd spec approve &lt;f&gt; --functional</code><code>sdd spec approve &lt;f&gt; --technical</code></div>
+          <div class="gate"><span class="label">Your gate ×2</span><code>/sdd approve spec &lt;f&gt;</code><code>/sdd approve tech &lt;f&gt;</code></div>
         </div>
         <div class="station">
           <div class="rail"><span class="num">2</span></div>
@@ -337,16 +328,16 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
           <div class="files">
             <div class="file">plan.md <small>G1 · T1.1 …</small></div>
           </div>
-          <div class="gate"><span class="label">Your gate</span><code>sdd plan approve &lt;f&gt;</code></div>
+          <div class="gate"><span class="label">Your gate</span><code>/sdd approve plan &lt;f&gt;</code></div>
         </div>
         <div class="station">
           <div class="rail"><span class="num">3</span></div>
           <h3>Implement</h3>
-          <p class="what">The agent codes one task at a time in an isolated git worktree. Each group ends in one commit.</p>
+          <p class="what">The agent codes one task at a time on the feature's branch. Each group ends in one commit.</p>
           <div class="files">
             <div class="file">branch sdd/&lt;f&gt; <small>1 commit / group</small></div>
           </div>
-          <div class="gate"><span class="label">Your gate, per group</span><code>sdd review G1</code><code>sdd approve G1</code></div>
+          <div class="gate"><span class="label">Your gate, per group</span><code>/sdd review G1</code><code>/sdd approve G1</code></div>
         </div>
         <div class="station">
           <div class="rail"><span class="num">4</span></div>
@@ -355,11 +346,11 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
           <div class="files">
             <div class="file">report.md <small>phase: validated</small></div>
           </div>
-          <div class="gate"><span class="label">You run it</span><code>sdd validate &lt;f&gt;</code></div>
+          <div class="gate"><span class="label">Your gate</span><code>/sdd validate &lt;f&gt;</code><code>/sdd merge &lt;f&gt;</code></div>
         </div>
       </div>
     </div>
-    <div class="always"><span class="tag sdd">any time</span><code>sdd status</code><code>sdd sync check</code><code>sdd trace &lt;ID&gt;</code><span style="color:var(--muted)">show where you are, what is out of date, and how an ID connects.</span></div>
+    <div class="always"><span class="tag sdd">any time</span><code>/sdd status</code><code>/sdd trace &lt;ID&gt;</code><code>sdd sync check</code><span style="color:var(--muted)">show where you are, what is out of date, and how an ID connects.</span></div>
   </section>
 
   </div>
@@ -368,9 +359,8 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
   <section>
     <div class="head">
       <div class="eyebrow">Set up · once</div>
-      <h2>Install, initialize, connect</h2>
-      <p class="prose">You need Go 1.25, git and a coding agent: Claude Code, Codex CLI or Antigravity CLI. Pick yours and the manual adapts its commands. Install the binary once per machine; set up each project with <code>sdd init</code>. It only creates missing files and never changes one you already have.</p>
-      <div class="agent-pick" role="group" aria-label="Your agent"><button type="button" data-agent="claude" aria-pressed="true">Claude Code</button><button type="button" data-agent="codex" aria-pressed="false">Codex CLI</button><button type="button" data-agent="antigravity" aria-pressed="false">Antigravity CLI</button></div>
+      <h2>Install, initialize, add the plugin</h2>
+      <p class="prose">You need Go 1.25, git and Claude Code. Install the binary once per machine; set up each project with <code>sdd init</code>, which only creates missing files and never changes one you already have. Other agents are supported experimentally (see <a href="#help">Help</a>).</p>
     </div>
     <div class="setup">
       <div class="card">
@@ -378,37 +368,27 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
         <h3>Install sdd</h3>
         <div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">$ </span>go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest
 <span class="p">$ </span>sdd version</pre></div>
-        <p>It installs to <code>~/go/bin</code>. Make sure that folder is on your <code>PATH</code>. You can also clone the repository and run <code>make install</code>. To update, run the same command, then <code>sdd init --agent <span class="ag-id">claude</span></code> again in each project: it adds the files that are new in that release and leaves yours alone.</p>
+        <p>It installs to <code>~/go/bin</code>. Make sure that folder is on your <code>PATH</code>. You can also clone the repository and run <code>make install</code>. To update, run the same command; the plugin tells you at the start of a session when the binary and the plugin versions differ.</p>
       </div>
       <div class="card">
         <span class="stepno">B · per project</span>
         <h3>Initialize the project</h3>
         <div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">$ </span>cd my-project
-<span class="p">$ </span>sdd init --agent <span class="ag-id">claude</span>
+<span class="p">$ </span>sdd init --agent claude
 <span class="p">$ </span>git add -A
 <span class="p">$ </span>git commit -m "Set up sdd"</pre></div>
-        <p>Adds <code>sdd.yaml</code>, templates and your agent's files: the <code><span class="sk">/</span>sdd-*</code> skills, the MCP server and the hook that keeps approvals yours. Set up several agents with a comma-separated list (<code>--agent claude,codex</code>). The repository needs at least one commit before implementing.</p>
+        <p>Adds <code>sdd.yaml</code>, templates and <code>.claude/settings.json</code>, which declares the Quipu plugin and keeps approvals yours. Commit it: everyone on the project gets the same setup. The repository needs at least one commit, so each feature can live on its own branch.</p>
       </div>
       <div class="card">
-        <span class="stepno">C · per project</span>
-        <h3>Open <span class="ag">Claude Code</span></h3>
-        <div data-only="claude"><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">$ </span>claude
-<span class="c"># approve the "sdd" MCP server</span>
-<span class="p">&gt; </span>/mcp</pre></div>
-        <p><span class="ag">Claude Code</span> asks once to approve the <code>sdd</code> server. <code>/mcp</code> should list it as connected, and typing <code>/</code> shows the <code><span class="sk">/</span>sdd-*</code> skills. Run <code>sdd</code> commands in a terminal, or with <code>!</code> inside <span class="ag">Claude Code</span>.</p></div>
-        <div data-only="codex"><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">$ </span>codex
-<span class="c"># trust the project when asked</span>
-<span class="p">&gt; </span>/mcp
-<span class="p">&gt; </span>/hooks</pre></div>
-        <p>Codex reads <code>.codex/</code> only in trusted projects. <code>/mcp</code> lists the <code>sdd</code> server, <code>/hooks</code> lets you review and trust the hook that keeps approvals yours, and typing <code>$</code> shows the <code>$sdd-*</code> skills. Run <code>sdd</code> commands in a separate terminal.</p><p class="note">Set up from its documentation; not yet tested end to end. Tell us how it goes.</p></div>
-        <div data-only="antigravity"><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">$ </span>agy
-<span class="c"># trust the folder when asked</span>
-<span class="p">&gt; </span>/mcp</pre></div>
-        <p><code>/mcp</code> lists the <code>sdd</code> server, and typing <code>/</code> shows the <code><span class="sk">/</span>sdd-*</code> skills (run <code>/skills reload</code> if they are missing). Run <code>sdd</code> commands in a separate terminal.</p><p class="note">Set up from its documentation; not yet tested end to end. Tell us how it goes.</p></div>
+        <span class="stepno">C · per person</span>
+        <h3>Install the plugin</h3>
+        <div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">$ </span>claude plugin install quipu@quipu-sdd --scope project
+<span class="p">$ </span>claude
+<span class="p">&gt; </span>/sdd help</pre></div>
+        <p>The plugin brings the <code>/sdd</code> command, the <code>sdd</code> MCP server, the reviewer subagent and the hooks. <code>/sdd help</code> lists the subcommands. Upgrading from v0.6? <code>sdd init --check</code> lists the old <code>/sdd-*</code> files the plugin replaces, for you to delete.</p>
       </div>
     </div>
   </section>
-
   </div>
 
 <div class="panel" data-panel="first-feature" role="tabpanel">
@@ -416,8 +396,7 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
     <div class="head">
       <div class="eyebrow">Your first feature</div>
       <h2>From an idea to validated code</h2>
-      <p class="prose">Keep two windows open: <span class="ag">Claude Code</span>, where the agent works, and a terminal, where you approve. Replace <code>&lt;f&gt;</code> with the feature name <code>sdd</code> gives you; <code>sdd status</code> lists them.</p>
-      <div class="agent-pick" role="group" aria-label="Your agent"><button type="button" data-agent="claude" aria-pressed="true">Claude Code</button><button type="button" data-agent="codex" aria-pressed="false">Codex CLI</button><button type="button" data-agent="antigravity" aria-pressed="false">Antigravity CLI</button></div>
+      <p class="prose">Everything happens in Claude Code. Some <code>/sdd</code> commands start work for the agent; the others are your gates, which Quipu carries out as you, before the model sees the prompt. Replace <code>&lt;f&gt;</code> with the feature name <code>sdd</code> gives you; <code>/sdd status</code> lists them, and every answer ends with the next thing to type.</p>
     </div>
 
     <div class="steps">
@@ -425,12 +404,10 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
         <div class="n">1</div>
         <div class="body">
           <h3>Describe what you want</h3>
-          <p>The agent creates the feature, asks you questions and writes the functional spec: requirements (<code>FR-001</code>), non-functional requirements (<code>NFR-001</code>) and testable acceptance criteria (<code>AC-001</code>). <code>sdd</code> turns your description into a short, safe feature name.</p>
+          <p>The agent creates the feature on its own branch, asks you questions and writes the functional spec: requirements (<code>FR-001</code>), non-functional requirements (<code>NFR-001</code>) and testable acceptance criteria (<code>AC-001</code>). <code>sdd</code> turns your description into a short, safe feature name and lints every draft.</p>
           <div class="pair">
-            <div><span class="tag agent">in <span class="ag">Claude Code</span></span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span><span class="sk">/</span>sdd-spec A to-do list CLI: add, list and complete tasks stored in a JSON file</pre></div></div>
-            <div><span class="tag you">in your terminal</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">$ </span>sdd status
-<span class="p">$ </span>sdd spec lint &lt;f&gt;
-<span class="p">$ </span>sdd spec approve &lt;f&gt; --functional</pre></div></div>
+            <div><span class="tag agent">the agent works</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span>/sdd spec A to-do list CLI: add, list and complete tasks stored in a JSON file</pre></div></div>
+            <div><span class="tag you">your gate</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span>/sdd approve spec &lt;f&gt;</pre></div></div>
           </div>
         </div>
       </div>
@@ -441,8 +418,8 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
           <h3>Agree on the design</h3>
           <p>The technical spec records the architecture, decisions (<code>ADR-001</code>), which component covers each requirement, and the build, lint and test commands <code>sdd</code> will run to verify the code.</p>
           <div class="pair">
-            <div><span class="tag agent">in <span class="ag">Claude Code</span></span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span><span class="sk">/</span>sdd-tech &lt;f&gt;</pre></div></div>
-            <div><span class="tag you">in your terminal</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">$ </span>sdd spec approve &lt;f&gt; --technical</pre></div></div>
+            <div><span class="tag agent">the agent works</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span>/sdd tech &lt;f&gt;</pre></div></div>
+            <div><span class="tag you">your gate</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span>/sdd approve tech &lt;f&gt;</pre></div></div>
           </div>
           <span class="check"><span>Check that the verification commands are real, e.g. <code>go build ./...</code> and <code>go test ./...</code>.</span></span>
         </div>
@@ -452,11 +429,10 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
         <div class="n">3</div>
         <div class="body">
           <h3>Approve the plan</h3>
-          <p>The plan splits the work into groups (<code>G1</code>, <code>G2</code>…) of small tasks (<code>T1.1</code>…), each touching a few files. <code>sdd sync check</code> fails if any requirement or criterion is left uncovered.</p>
+          <p>The plan splits the work into groups (<code>G1</code>, <code>G2</code>…) of small tasks (<code>T1.1</code>…), each touching a few files. The approval is refused if any requirement or criterion is left uncovered.</p>
           <div class="pair">
-            <div><span class="tag agent">in <span class="ag">Claude Code</span></span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span><span class="sk">/</span>sdd-plan &lt;f&gt;</pre></div></div>
-            <div><span class="tag you">in your terminal</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">$ </span>sdd sync check &lt;f&gt;
-<span class="p">$ </span>sdd plan approve &lt;f&gt;</pre></div></div>
+            <div><span class="tag agent">the agent works</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span>/sdd plan &lt;f&gt;</pre></div></div>
+            <div><span class="tag you">your gate</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span>/sdd approve plan &lt;f&gt;</pre></div></div>
           </div>
         </div>
       </div>
@@ -465,15 +441,14 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
         <div class="n">4</div>
         <div class="body">
           <h3>Implement, one group at a time</h3>
-          <p>You start the implementation; <code>sdd</code> creates an isolated worktree on branch <code>sdd/&lt;f&gt;</code>. The agent works through the group and stops when it is ready for your review. <code>sdd review</code> opens each changed file side by side in your editor (VS Code, VSCodium, Cursor; without one it prints the diff), and before that the <code><span class="sk">/</span>sdd-review</code> skill can have a reviewer check the group against the criteria, the language profile and your project's rules. Approve it to continue, or send it back with feedback.</p>
+          <p>The agent works through the group in the feature's worktree (<code>.sdd/worktrees/&lt;f&gt;</code>) and stops when it is ready for your review. <code>/sdd review</code> opens each changed file side by side in your editor (VS Code, VSCodium, Cursor; without one it prints the diff), and before that <code>/sdd expert-review</code> can have a reviewer check the group against the criteria, the language profile and your project's rules. Approve it and the agent goes on with the next group; or send it back with what to change.</p>
           <div class="pair">
-            <div><span class="tag you">in your terminal</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">$ </span>sdd implement &lt;f&gt;</pre></div>
-              <span class="tag agent" style="margin-top:14px">in <span class="ag">Claude Code</span></span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span><span class="sk">/</span>sdd-implement &lt;f&gt;</pre></div></div>
-            <div><span class="tag agent">in <span class="ag">Claude Code</span> · optional</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span><span class="sk">/</span>sdd-review G1      <span class="c"># expert review, writes a report</span></pre></div>
-              <span class="tag you" style="margin-top:14px">in your terminal, per group</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">$ </span>sdd review G1          <span class="c"># side by side in your editor</span>
-<span class="p">$ </span>sdd approve G1
+            <div><span class="tag agent">the agent works</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span>/sdd implement &lt;f&gt;
+<span class="p">&gt; </span>/sdd expert-review G1   <span class="c"># optional, writes a report</span></pre></div></div>
+            <div><span class="tag you">your gate, per group</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span>/sdd review G1          <span class="c"># side by side in your editor</span>
+<span class="p">&gt; </span>/sdd approve G1
 <span class="c"># or send it back:</span>
-<span class="p">$ </span>sdd revise G1 -m <span class="s">"Handle the empty file case"</span></pre></div></div>
+<span class="p">&gt; </span>/sdd revise G1 Handle the empty file case</pre></div></div>
           </div>
           <div class="loop">
             <div class="legend"><span class="tag agent">agent</span><span class="tag sdd">sdd</span><span class="tag you">you</span></div>
@@ -486,12 +461,12 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
             <div class="flow">
               <span class="chip agent">group_verify</span><span class="arrow">→</span>
               <span class="chip sdd">one commit with SDD trailers</span><span class="arrow">→</span>
-              <span class="chip agent">sdd-review (optional)</span><span class="arrow">→</span>
-              <span class="chip you">sdd review</span><span class="arrow">→</span>
+              <span class="chip agent">expert-review (optional)</span><span class="arrow">→</span>
+              <span class="chip you">/sdd review</span><span class="arrow">→</span>
               <span class="chip you">approve</span><span class="arrow">or</span><span class="chip you">revise</span><span class="arrow">→</span>
-              <span class="chip agent"><span class="sk">/</span>sdd-implement</span>
+              <span class="chip agent">next group</span>
             </div>
-            <p class="note">If a check fails, the agent gets the failing output and fixes it, up to <code>limits.max_fix_attempts</code> times (3 by default). Run <code><span class="sk">/</span>sdd-implement &lt;f&gt;</code> again after each approval until every group is done.<span data-only="claude"> Inside <span class="ag">Claude Code</span>, run the <code>sdd</code> commands with a leading <code>!</code> (<code>! sdd approve G1</code>); <code><span class="sk">/</span>sdd-implement</code> is a slash command and takes no <code>!</code>.</span></p>
+            <p class="note">If a check fails, the agent gets the failing output and fixes it, up to <code>limits.max_fix_attempts</code> times (3 by default). After <code>/sdd approve G1</code> or <code>/sdd revise G1 …</code> the agent continues on its own in the same session.</p>
           </div>
         </div>
       </div>
@@ -499,15 +474,67 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
       <div class="step">
         <div class="n">5</div>
         <div class="body">
-          <h3>Validate and close</h3>
-          <p><code>sdd</code> runs the integration tests, checks that every group has its commit and every acceptance criterion has a test (a <code>covers: AC-001</code> comment), and writes the report. Optionally, ask the agent for a semantic review against the criteria.</p>
+          <h3>Validate and merge</h3>
+          <p><code>sdd</code> runs the integration tests, checks that every group has its commit and every acceptance criterion has a test (a <code>covers: AC-001</code> comment), and writes the report. Optionally, ask the agent for a semantic review against the criteria. Then merge.</p>
           <div class="pair">
-            <div><span class="tag you">in your terminal</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">$ </span>sdd validate &lt;f&gt;
-<span class="p">$ </span>sdd trace --matrix &lt;f&gt;
-<span class="p">$ </span>sdd merge &lt;f&gt;</pre></div></div>
-            <div><span class="tag agent">in <span class="ag">Claude Code</span> · optional</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span><span class="sk">/</span>sdd-deep-review &lt;f&gt;</pre></div></div>
+            <div><span class="tag agent">the agent works</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span>/sdd validate &lt;f&gt;
+<span class="p">&gt; </span>/sdd deep-review &lt;f&gt;    <span class="c"># optional</span></pre></div></div>
+            <div><span class="tag you">your gate</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span>/sdd merge &lt;f&gt;</pre></div></div>
           </div>
-          <span class="check"><span><code>sdd merge</code> merges branch <code>sdd/&lt;f&gt;</code> into the branch checked out in your project, from any directory, removes the worktree and commits the feature's records. Prefer a pull request? Merge it your way, then run <code>sdd merge &lt;f&gt;</code> anyway: it sees the work is already there and only records it. Found a mistake in a spec after the merge? Fix it and approve it as usual: it is an <em>erratum</em>, the feature stays validated and the plan does not need a new approval (as long as the IDs stay the same). An erratum only fixes wording: if an FR or AC changes its text, you confirm with <code>--erratum</code> that it means the same; if it means something different, open an amendment instead (below). Found a bug, code that does not meet an approved criterion? Open a <em>fix</em> with <code>sdd fix new &lt;f&gt; AC-003 --title "…"</code>: once you approve it with <code>sdd fix approve</code>, it runs like one more group, with a regression test and no spec changes. Need a small change of behavior? Open an <em>amendment</em> with <code>sdd amend &lt;f&gt; --title "…"</code>: you change the feature's own specs (new criteria, retired ones struck through) and add up to two groups to its plan, so there is still one spec that says what the code does. If the code already does what the new text says, the amendment has no groups and closes when you approve the plan.</span></span>
+          <span class="check"><span><code>/sdd merge</code> merges branch <code>sdd/&lt;f&gt;</code> into the branch checked out in your project, removes the worktree and commits the feature's records. Prefer a pull request? Merge it your way, then run <code>/sdd merge &lt;f&gt;</code> anyway: it sees the work is already there and only records it.</span></span>
+        </div>
+      </div>
+    </div>
+  </section>
+  </div>
+
+<div class="panel" data-panel="changes" role="tabpanel">
+  <section>
+    <div class="head">
+      <div class="eyebrow">After the first feature</div>
+      <h2>Changes, small and large</h2>
+      <p class="prose">Not every change needs a spec. Tell the agent what you want with <code>/sdd do</code>: it reads the specs and the code, proposes a route and explains why, and you agree before anything changes. The agent judges the size; <code>sdd</code> checks it with numbers.</p>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Route</th><th>When</th><th>What you type</th></tr></thead>
+        <tbody>
+          <tr><td><b>Quick change</b> <code>Q1</code></td><td>No specified behavior changes, and it is small: a refactor, a dependency bump, configuration, messages, cleanup.</td><td><code>/sdd quick …</code> · <code>/sdd review Q1</code> · <code>/sdd approve Q1</code></td></tr>
+          <tr><td><b>Fix</b> <code>F1</code></td><td>The code does not do what an approved criterion says.</td><td><code>/sdd change &lt;f&gt; …</code> · <code>/sdd approve F1</code> · then implement, review, validate and merge as usual</td></tr>
+          <tr><td><b>Amendment</b> <code>A1</code></td><td>What a merged feature does changes: a criterion changes, is added or is retired.</td><td><code>/sdd change &lt;f&gt; …</code> · approve its specs and plan as usual</td></tr>
+          <tr><td><b>Feature</b></td><td>A new capability, or too big for the other routes.</td><td><code>/sdd spec …</code></td></tr>
+          <tr><td><b>Erratum</b></td><td>Only the wording of a spec or plan is wrong; the meaning stays.</td><td>edit it, then <code>/sdd approve spec &lt;f&gt;</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="n">Q</div>
+        <div class="body">
+          <h3>A quick change</h3>
+          <p>The agent opens <code>Q1</code> on its own branch, makes the change and calls for verification. <code>sdd</code> runs your build, lint and test commands (<code>commands:</code> in <code>sdd.yaml</code>, or those of your approved technical specs) and makes one commit. It refuses the change, and says which route to take instead, when it touches more than 5 files or 150 lines outside tests, edits <code>specs/</code> or <code>.sdd/</code>, or edits or removes a <code>covers:</code> line (a specified behavior is changing). Your approval merges it.</p>
+          <div class="pair">
+            <div><span class="tag agent">the agent works</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span>/sdd do Rename the store package to storage
+<span class="c"># or, when you already know it is quick:</span>
+<span class="p">&gt; </span>/sdd quick Bump yaml.v3 to the latest version</pre></div></div>
+            <div><span class="tag you">your gate</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span>/sdd review Q1
+<span class="p">&gt; </span>/sdd approve Q1        <span class="c"># approves and merges it</span>
+<span class="c"># or:</span>
+<span class="p">&gt; </span>/sdd revise Q1 Keep the old name as an alias
+<span class="p">&gt; </span>/sdd drop Q1</pre></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="n">F</div>
+        <div class="body">
+          <h3>Fixes, amendments and errata of a merged feature</h3>
+          <p>A <em>fix</em> anchors to the criteria the code does not meet; once you approve its record it runs like one more group, with a regression test and no spec changes. An <em>amendment</em> changes the feature's own specs (new criteria, retired ones struck through) and adds up to two groups to its plan, so there is still one spec that says what the code does; if the code already does what the new text says, it has no groups. An <em>erratum</em> fixes wording only: the feature stays validated and the plan needs no new approval; if an FR or AC changes its text, you confirm it keeps its meaning.</p>
+          <div class="pair">
+            <div><span class="tag agent">the agent works</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span>/sdd change &lt;f&gt; Emails differing only in case are accepted twice</pre></div></div>
+            <div><span class="tag you">your gates</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span>/sdd approve F1
+<span class="p">&gt; </span>/sdd drop F1           <span class="c"># close it without merging</span></pre></div></div>
+          </div>
         </div>
       </div>
     </div>
@@ -521,13 +548,14 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
       <div class="head">
         <div class="eyebrow">Existing projects</div>
         <h2>Adopt code you already have</h2>
-        <p class="prose">For a project that already has code, start by documenting it. <code>sdd adopt</code> builds a short inventory (languages, build files, likely commands, tests), and the agent writes <strong>baseline</strong> specs from it. Your code is not touched. Baseline features have no plan; new work then starts as normal features on top of them.</p>
+        <p class="prose">For a project that already has code, start by documenting it. <code>/sdd adopt</code> has <code>sdd</code> build a short inventory (languages, build files, likely commands, tests), and the agent writes <strong>baseline</strong> specs from it. Your code is not touched. Baseline features have no plan; new work then starts as normal features on top of them.</p>
       </div>
       <div class="pair" style="grid-template-columns:minmax(0,1fr)">
-        <div><span class="tag agent">in <span class="ag">Claude Code</span></span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span><span class="sk">/</span>sdd-adopt
+        <div><span class="tag agent">the agent works</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span>/sdd adopt
 <span class="c"># or one area at a time:</span>
-<span class="p">&gt; </span><span class="sk">/</span>sdd-adopt billing</pre></div></div>
-        <div><span class="tag you">in your terminal</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">$ </span>sdd spec approve &lt;f&gt; --functional</pre></div></div>
+<span class="p">&gt; </span>/sdd adopt billing</pre></div></div>
+        <div><span class="tag you">your gates</span><div class="code"><button class="copy" type="button">Copy</button><pre><span class="p">&gt; </span>/sdd approve spec &lt;f&gt;
+<span class="p">&gt; </span>/sdd approve tech &lt;f&gt;</pre></div></div>
       </div>
     </div>
   </section>
@@ -540,8 +568,8 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
       <div class="head">
         <div class="eyebrow">Where things live</div>
         <h2>Everything is a file in your repo</h2>
-        <p class="prose">Specs, plans, state and the audit journal are committed with your code, so the history travels with the project: <code>sdd</code> commits a feature's <code>specs/&lt;f&gt;/</code> and <code>.sdd/features/&lt;f&gt;/</code> on every approval and on <code>sdd merge</code>, and nothing else you have staged. Worktrees, locks and run logs stay local and are ignored through <code>.sdd/.gitignore</code>.</p>
-        <p class="prose"><code>log.md</code> is a readable version of the journal: every step, who ran it (you, or <code>agent:claude-code</code>) and when.</p>
+        <p class="prose">Specs, plans, state and the audit journal are committed with your code, so the history travels with the project. Until it is merged, a feature lives on its branch <code>sdd/&lt;f&gt;</code>, in its worktree <code>.sdd/worktrees/&lt;f&gt;</code>: <code>sdd</code> commits its <code>specs/&lt;f&gt;/</code> and <code>.sdd/features/&lt;f&gt;/</code> there on every approval and at validation, and the merge brings them into your branch. Nothing else you have staged is committed. Worktrees and locks stay local and are ignored through <code>.sdd/.gitignore</code>.</p>
+        <p class="prose"><code>log.md</code> is a readable version of the journal: every step, who ran it (you, or <code>agent:claude-code</code>), whether you typed it as <code>/sdd</code> in the agent, and when.</p>
       </div>
       <div class="tree"><span class="d">my-project/</span>
 ├─ sdd.yaml              <span class="d"># limits and settings</span>
@@ -552,14 +580,14 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
 │     └─ plan.md         <span class="d"># tasks</span>
 ├─ .sdd/
 │  ├─ templates/  profiles/
+│  ├─ quick/             <span class="d"># Q1.json, journal</span>
 │  ├─ features/<span class="k">todo-cli/</span>
 │  │  ├─ state.json      <span class="d"># phase, approvals</span>
 │  │  ├─ journal.jsonl   <span class="d"># audit trail</span>
 │  │  ├─ log.md
 │  │  └─ report.md
 │  └─ worktrees/         <span class="y"># local only</span>
-├─ .mcp.json
-└─ .claude/  skills/ agents/ settings.json</div>
+└─ .claude/settings.json <span class="d"># the Quipu plugin</span></div>
     </div>
   </section>
 
@@ -567,33 +595,27 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
     <div class="head">
       <div class="eyebrow">Reference</div>
       <h2>Commands at a glance</h2>
-      <p class="prose">Every command also has <code>--help</code>. The agent reaches the same functions through the <code>sdd</code> MCP server; the commands marked <span class="tag you">you</span> are never available to it.</p>
+      <p class="prose">Every <code>/sdd</code> subcommand is also an <code>sdd</code> command for the terminal (<code>sdd --help</code>). The agent reaches the same functions through the <code>sdd</code> MCP server; the commands marked <span class="tag you">you</span> are never available to it.</p>
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Command</th><th>Who</th><th>What it does</th></tr></thead>
+        <thead><tr><th>Type in Claude Code</th><th>Who acts</th><th>What it does</th></tr></thead>
         <tbody>
-          <tr><td><code>sdd init --agent <span class="ag-id">claude</span></code></td><td class="who"><span class="tag you">you</span></td><td>Set up the project for <span class="ag">Claude Code</span> (<code>claude</code>, <code>codex</code>, <code>antigravity</code> or <code>generic</code>). <code>--check</code> lists what is missing.</td></tr>
-          <tr><td><code>sdd status [&lt;f&gt;]</code></td><td class="who"><span class="tag sdd">anyone</span></td><td>Phase of each feature and the next action.</td></tr>
-          <tr><td><code><span class="sk">/</span>sdd-spec</code> · <code><span class="sk">/</span>sdd-tech</code> · <code><span class="sk">/</span>sdd-plan</code></td><td class="who"><span class="tag agent">agent</span></td><td>Draft the functional spec, the technical spec, the plan.</td></tr>
-          <tr><td><code>sdd spec approve &lt;f&gt; --functional|--technical</code></td><td class="who"><span class="tag you">you</span></td><td>Freeze a spec at its current content and commit the feature's records. If the spec was edited in the feature's worktree, add <code>--from-worktree</code> to approve that version.</td></tr>
-          <tr><td><code>sdd plan approve &lt;f&gt;</code></td><td class="who"><span class="tag you">you</span></td><td>Freeze the plan (<code>--from-worktree</code> as above).</td></tr>
-          <tr><td><code>sdd implement &lt;f&gt;</code></td><td class="who"><span class="tag you">you</span></td><td>Create the worktree and start the first group.</td></tr>
-          <tr><td><code><span class="sk">/</span>sdd-implement &lt;f&gt;</code></td><td class="who"><span class="tag agent">agent</span></td><td>Work through the current group until it is ready for review.</td></tr>
-          <tr><td><code><span class="sk">/</span>sdd-review G1</code></td><td class="who"><span class="tag agent">agent</span></td><td>Optional expert review of the group (criteria, language profile, project rules); writes a report, which <code>sdd approve</code> commits beside the group.</td></tr>
-          <tr><td><code>sdd review G1 [--diff|--no-open]</code></td><td class="who"><span class="tag you">you</span></td><td>The group waiting for review, with its changes side by side in your editor (or printed when there is none). Takes the group ID, a feature, or nothing when one feature is being implemented.</td></tr>
-          <tr><td><code>sdd approve G1</code> · <code>sdd revise G1 -m "…"</code></td><td class="who"><span class="tag you">you</span></td><td>Accept the group, or send it back with feedback.</td></tr>
-          <tr><td><code>sdd validate &lt;f&gt;</code></td><td class="who"><span class="tag you">you</span></td><td>Integration tests, all checks, <code>report.md</code>.</td></tr>
-          <tr><td><code>sdd merge [&lt;f&gt;]</code></td><td class="who"><span class="tag you">you</span></td><td>Merge a validated feature into your branch, remove its worktree, commit its records.</td></tr>
-          <tr><td><code>sdd fix new &lt;f&gt; AC-003 --title "…"</code></td><td class="who"><span class="tag sdd">anyone</span></td><td>Open a fix of a merged feature: a bug against an approved criterion. Writes <code>specs/&lt;f&gt;/fixes/F1.md</code>.</td></tr>
-          <tr><td><code>sdd fix approve &lt;f&gt; F1</code> · <code>sdd fix drop &lt;f&gt; F1</code></td><td class="who"><span class="tag you">you</span></td><td>Approve the fix (then <code>sdd implement</code>, review and <code>sdd approve F1</code>, validate and merge as usual), or close it without merging.</td></tr>
-          <tr><td><code>sdd amend &lt;f&gt; --title "…"</code> · <code>sdd amend drop &lt;f&gt; A1</code></td><td class="who"><span class="tag sdd">anyone</span> · <span class="tag you">you</span></td><td>Open an amendment of a merged feature (its specs change; its groups go under <code>## Amendment A1</code> in the plan, approved as usual), or close it without merging (only you).</td></tr>
-          <tr><td><code>sdd sync check [&lt;f&gt;]</code></td><td class="who"><span class="tag sdd">anyone</span></td><td>Consistency between specs, plan and code.</td></tr>
-          <tr><td><code>sdd trace &lt;ID&gt;</code> · <code>--matrix &lt;f&gt;</code></td><td class="who"><span class="tag sdd">anyone</span></td><td>Follow one ID, or print the full traceability matrix.</td></tr>
-          <tr><td><code>sdd feature describe &lt;f&gt;</code></td><td class="who"><span class="tag you">you</span></td><td>Change a feature's title or description.</td></tr>
-          <tr><td><code><span class="sk">/</span>sdd-adopt</code> · <code><span class="sk">/</span>sdd-deep-review</code></td><td class="who"><span class="tag agent">agent</span></td><td>Document existing code; review code against the criteria.</td></tr>
-          <tr><td><code><span class="sk">/</span>sdd-change &lt;f&gt; …</code></td><td class="who"><span class="tag agent">agent</span></td><td>Fix or change a merged feature: it proposes a fix, an amendment or a new feature, and drafts it for your approval.</td></tr>
-          <tr><td><code>sdd resume &lt;f&gt;</code> · <code>sdd clean &lt;f&gt;</code></td><td class="who"><span class="tag you">you</span></td><td>Repair after an interruption; remove the worktree (the branch is kept).</td></tr>
+          <tr><td><code>/sdd status [&lt;f&gt;|Q1]</code> · <code>/sdd trace &lt;ID&gt;</code></td><td class="who"><span class="tag sdd">anyone</span></td><td>Where each feature and quick change is, and what to type next; follow one ID from the spec to commits and tests.</td></tr>
+          <tr><td><code>/sdd do …</code> · <code>/sdd quick …</code></td><td class="who"><span class="tag agent">agent</span></td><td>Route a request (quick change, fix, amendment, feature, erratum); make a quick change.</td></tr>
+          <tr><td><code>/sdd spec</code> · <code>/sdd tech</code> · <code>/sdd plan</code></td><td class="who"><span class="tag agent">agent</span></td><td>Draft the functional spec, the technical spec, the plan.</td></tr>
+          <tr><td><code>/sdd approve spec|tech|plan &lt;f&gt;</code></td><td class="who"><span class="tag you">you</span></td><td>Freeze a spec or the plan and commit the feature's records on its branch.</td></tr>
+          <tr><td><code>/sdd implement &lt;f&gt;</code></td><td class="who"><span class="tag agent">agent</span></td><td>Work through the current group until it is ready for review.</td></tr>
+          <tr><td><code>/sdd expert-review G1</code></td><td class="who"><span class="tag agent">agent</span></td><td>Optional expert review of the group (criteria, language profile, project rules); the report is committed beside the group when you approve it.</td></tr>
+          <tr><td><code>/sdd review G1|Q1</code></td><td class="who"><span class="tag you">you</span></td><td>The group or quick change waiting for review, with its changes side by side in your editor (or printed when there is none).</td></tr>
+          <tr><td><code>/sdd approve G1|F1|Q1</code> · <code>/sdd revise G1|Q1 …</code></td><td class="who"><span class="tag you">you</span></td><td>Accept it (a quick change is also merged), or send it back with what to change. <code>/sdd approve</code> alone approves the only thing waiting.</td></tr>
+          <tr><td><code>/sdd validate &lt;f&gt;</code> · <code>/sdd deep-review &lt;f&gt;</code></td><td class="who"><span class="tag agent">agent</span></td><td>Integration tests, all checks, <code>report.md</code>; optionally a review of the code against each criterion.</td></tr>
+          <tr><td><code>/sdd merge [&lt;f&gt;]</code></td><td class="who"><span class="tag you">you</span></td><td>Merge a validated feature into your branch, remove its worktree, commit its records.</td></tr>
+          <tr><td><code>/sdd change &lt;f&gt; …</code></td><td class="who"><span class="tag agent">agent</span></td><td>Fix or change a merged feature: it proposes a fix, an amendment or a new feature, and drafts it for your approval.</td></tr>
+          <tr><td><code>/sdd drop F1|A1|Q1</code></td><td class="who"><span class="tag you">you</span></td><td>Close a fix, an amendment or a quick change without merging it.</td></tr>
+          <tr><td><code>/sdd adopt</code></td><td class="who"><span class="tag agent">agent</span></td><td>Document existing code as baseline specs.</td></tr>
+          <tr><td><code>/sdd resume &lt;f&gt;</code> · <code>/sdd clean &lt;f&gt;</code></td><td class="who"><span class="tag you">you</span></td><td>Repair after an interruption; remove the worktree of a merged feature.</td></tr>
+          <tr><td><code>sdd init --agent claude</code> · <code>sdd sync check</code> · <code>sdd feature describe &lt;f&gt;</code></td><td class="who"><span class="tag you">terminal</span></td><td>Set up a project (<code>--check</code> lists what is missing); consistency between specs, plan and code; change a feature's title or description.</td></tr>
         </tbody>
       </table>
     </div>
@@ -608,12 +630,13 @@ html[data-agent="antigravity"] [data-only~="antigravity"] { display: revert !imp
       <h2>Common situations</h2>
     </div>
     <div class="faq">
-      <div><h3>I don't know where I am</h3><p>Run <code>sdd status &lt;f&gt;</code>. It shows the phase, the state of every document and the exact next command.</p></div>
-      <div><h3><span class="ag">Claude Code</span> closed in the middle of a task</h3><p>Run <code>sdd resume &lt;f&gt;</code> in your terminal, then <code><span class="sk">/</span>sdd-implement &lt;f&gt;</code> again. The journal knows which step was running.</p></div>
+      <div><h3>I don't know where I am</h3><p>Type <code>/sdd status &lt;f&gt;</code>. It shows the phase, the state of every document and exactly what to type next.</p></div>
+      <div><h3>Claude Code closed in the middle of a task</h3><p>Nothing is lost: the worktree keeps the work and the checkpoints are commits. Type <code>/sdd implement &lt;f&gt;</code> again and the agent resumes the task. If <code>/sdd status</code> reports an interrupted step, type <code>/sdd resume &lt;f&gt;</code> first.</p></div>
       <div><h3>I edited a spec after approving it</h3><p>The approval no longer matches. <code>sdd sync check</code> shows what is stale; review the change and approve it again.</p></div>
-      <div><h3>The agent says it cannot approve</h3><p>That is by design. Run the approval yourself in a terminal.</p></div>
-      <div><h3>The MCP tools don't show up</h3><p>Check that <code>which sdd</code> finds the binary, then restart <span class="ag">Claude Code</span> in the project folder and approve the server.</p></div>
-      <div><h3>A group keeps failing its checks</h3><p>After the fix attempts run out, the group is marked failed and the agent stops. Check <code>sdd status &lt;f&gt;</code>, then send guidance with <code>sdd revise G1 -m "…"</code> (the failed group).</p></div>
+      <div><h3>The agent says it cannot approve</h3><p>That is by design. Type the approval yourself: <code>/sdd approve …</code>.</p></div>
+      <div><h3><code>/sdd approve</code> reaches the agent instead of running</h3><p>The plugin or the binary is missing or outdated. Check <code>which sdd</code>, run <code>claude plugin install quipu@quipu-sdd --scope project</code>, and restart Claude Code in the project folder.</p></div>
+      <div><h3>A group keeps failing its checks</h3><p>After the fix attempts run out, the group is marked failed and the agent stops. Check <code>/sdd status &lt;f&gt;</code>, then send guidance with <code>/sdd revise G1 …</code>.</p></div>
+      <div><h3>I use Codex, Antigravity or another agent</h3><p>They are supported experimentally, as of v0.6: <code>sdd init --agent codex|antigravity|generic</code> installs skills (<code>$sdd-spec</code>, <code>/sdd-spec</code>…) or <code>AGENTS.md</code>, and you run the approvals in a terminal (<code>sdd spec approve &lt;f&gt; --functional</code>, <code>sdd approve G1</code>). The <code>/sdd</code> lines that <code>sdd</code> prints name the Claude Code commands. See <a href="https://github.com/darkcarard/quipu-sdd/blob/main/docs/WORKFLOW.md#other-agents-experimental"><code>docs/WORKFLOW.md</code></a>.</p></div>
     </div>
   </section>
 </div>
@@ -674,24 +697,6 @@ function select(el) {
   var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
 }
 
-(function () {
-  var names = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
-  var buttons = Array.prototype.slice.call(document.querySelectorAll('.agent-pick button'));
-  function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
-  function set(agent) {
-    if (!names[agent]) agent = 'claude';
-    document.documentElement.setAttribute('data-agent', agent);
-    each('.ag', function (e) { e.textContent = names[agent]; });
-    each('.ag-id', function (e) { e.textContent = agent; });
-    each('.sk', function (e) { e.textContent = agent === 'codex' ? '$' : '/'; });
-    buttons.forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-agent') === agent ? 'true' : 'false'); });
-    try { localStorage.setItem('quipu-agent', agent); } catch (e) {}
-  }
-  buttons.forEach(function (b) { b.addEventListener('click', function () { set(b.getAttribute('data-agent')); }); });
-  var saved = null;
-  try { saved = localStorage.getItem('quipu-agent'); } catch (e) {}
-  set(saved);
-})();
 </script>
 </body>
 </html>

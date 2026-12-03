@@ -4,13 +4,13 @@ Quipu: Spec-Driven Development for coding agents
 ## 1. Project Overview
 **Quipu** (command `sdd`) is a lightweight, language-agnostic command-line tool that drives software development from explicit, version-controlled specifications. It is installed once as a single Go binary and initialized inside each project.
 
-`sdd` does not call any LLM itself. The reasoning comes from the **coding agent the user already runs**, such as Claude Code, Codex CLI or Antigravity CLI, under the user's existing subscription. `sdd` is the deterministic engine around that agent: it owns the artifacts, the guardrails, the approval gates, the state, the audit trail, the isolated worktree, verification and commits. The agent reaches `sdd` through a local MCP server and through commands installed into the project.
+`sdd` does not call any LLM itself. The reasoning comes from the **coding agent the user already runs**, Claude Code, under the user's existing subscription. `sdd` is the deterministic engine around that agent: it owns the artifacts, the guardrails, the approval gates, the state, the audit trail, the isolated worktree, verification and commits. A Claude Code plugin is the entry point: the user types `/sdd <subcommand>` for everything; the agent reaches `sdd` through a local MCP server, and the user's own actions (approvals, reviews, merges) are carried out by a prompt hook, outside the model.
 
 Together they move a feature through four gated phases:
 
 1. **Specify:** the agent drafts a functional spec, then a technical spec, with the user. The user approves each one.
 2. **Plan:** the agent turns the approved specs into a layered, reviewable task plan. The user approves it.
-3. **Implement:** the agent implements the plan one task at a time in an isolated git worktree. `sdd` verifies each task and group, makes the commits, and stops for a human review after each group.
+3. **Implement:** the agent implements the plan one task at a time in the feature's isolated git worktree. `sdd` verifies each task and group, makes the commits, and stops for a human review after each group.
 4. **Validate:** `sdd` runs the integration tests and checks that specs, plan and code are in sync.
 
 For the full workflow see [WORKFLOW.md](WORKFLOW.md). For spec authoring rules see [SPEC_GUIDELINES.md](SPEC_GUIDELINES.md). For audit and recovery see [TRACEABILITY.md](TRACEABILITY.md). For delivery milestones see [ROADMAP.md](ROADMAP.md).
@@ -19,7 +19,7 @@ For the full workflow see [WORKFLOW.md](WORKFLOW.md). For spec authoring rules s
 * **Specs are the source of truth.** Code is never generated blindly. Every change traces back to an approved, version-controlled markdown spec through stable requirement IDs.
 * **Humans own the gates.** The agent drafts, plans and implements. The user approves each spec, the plan and each implemented task group. Approvals are not available to the agent.
 * **The agent reasons, `sdd` decides.** Everything that must be true for the workflow to advance (lint, coverage, staleness, build and test results, commit trailers) is checked deterministically by `sdd`, never left to the agent's judgment.
-* **Agent agnostic.** Any agent that speaks MCP or can run shell commands can drive `sdd`. `sdd init --agent` sets up Claude Code, Codex CLI and Antigravity CLI, and writes an `AGENTS.md` for any other agent. Agent-specific knowledge lives in thin instruction files.
+* **Claude Code first.** The plugin and its `/sdd` command are built for Claude Code. Any agent that speaks MCP or can run shell commands can still drive `sdd`: `sdd init --agent` sets up Codex CLI and Antigravity CLI, and writes an `AGENTS.md` for any other agent, with their v0.6 integration (experimental, frozen). Agent-specific knowledge lives in thin instruction files.
 * **Language agnostic.** Language-specific knowledge lives in replaceable *profiles* and in the build and test commands declared by the technical spec.
 * **Everything is traceable and resumable.** Every action is journaled and every step is checkpointed. If the agent session ends, a new session continues from the recorded state.
 
@@ -34,18 +34,18 @@ For the full workflow see [WORKFLOW.md](WORKFLOW.md). For spec authoring rules s
 * **Per-project installation.** `sdd init` creates `sdd.yaml`, `specs/` and `.sdd/` inside the project repository and, with `--agent`, installs that agent's integration files. Specs, plans, state and the audit journal are committed alongside the code. `sdd.yaml` pins the `framework_version`.
 * **Non-intrusive.** `sdd init` never modifies an existing file: it only creates missing ones and prints the snippet to add by hand for the rest. Existing projects are adopted by documenting them as baseline specs, without changing their code.
 * **File-based state.** Human-readable markdown and append-only JSONL live under `.sdd/`. Machine state (`state.json`) is always written atomically (temp file + rename).
-* **Isolated workspaces.** The Implement phase runs in a dedicated **git worktree** on a private branch `sdd/<feature>`. `sdd` never modifies the user's working branch; the user merges when they are ready.
+* **Isolated workspaces.** Each feature lives in a dedicated **git worktree** on a private branch `sdd/<feature>` from its first spec to the merge; quick changes, fixes and amendments get their own. `sdd` never modifies the user's working branch until the user merges.
 * **One engine, two surfaces.** The CLI and the MCP server are thin layers over the same use cases (`internal/feature` and its successors), so both behave identically.
 
 ## 3. Structural Design
 
 ```text
    ┌──────────────────────────────┐            ┌──────────────────────────┐
-   │  Host coding agent           │            │  User (terminal)         │
-   │  Claude Code · Codex CLI ·   │            │  approvals, reviews,     │
-   │  Antigravity CLI · …         │            │  status, trace           │
-   │  sdd-* skills, AGENTS.md     │            └────────────┬─────────────┘
-   └──────────────┬───────────────┘                         │ sdd <command>
+   │  Host coding agent           │            │  User, in Claude Code    │
+   │  Claude Code + quipu plugin  │            │  /sdd approve, review,   │
+   │  (/sdd router, guides)       │            │  revise, merge, …        │
+   │  others: skills, AGENTS.md   │            └────────────┬─────────────┘
+   └──────────────┬───────────────┘                         │ prompt hook (or sdd <command>)
                   │ MCP over stdio (or shell commands)      │
    ┌──────────────▼──────────────────────────────────────────▼─────────────┐
    │                          sdd (Go, single binary)                       │
