@@ -14,6 +14,7 @@ import (
 
 	"github.com/darkcarard/quipu-sdd/internal/feature"
 	"github.com/darkcarard/quipu-sdd/internal/sddtest"
+	"github.com/darkcarard/quipu-sdd/internal/state"
 )
 
 // TestFixLane follows a fix of a merged feature from `sdd fix new` to
@@ -201,7 +202,7 @@ func TestRewordingAfterMerge(t *testing.T) {
 	contains(t, mustRun(t, dir, ExitError, "spec", "approve", f, "--functional"),
 		"rewords AC-001", "`/sdd approve spec user-signup --erratum`", "sdd amend user-signup")
 	contains(t, mustRun(t, dir, ExitOK, "spec", "approve", f, "--functional", "--erratum"),
-		"erratum of a merged feature", "rewords AC-001 with the same meaning")
+		"erratum: the phase stays validated", "rewords AC-001 with the same meaning")
 
 	// Narrowing FR-001: the user opens an amendment with the edit already made.
 	writeSpec(t, dir, "functional.md", strings.Replace(spec("functional.md"),
@@ -237,4 +238,27 @@ func TestRewordingAfterMerge(t *testing.T) {
 	mustRun(t, dir, ExitOK, "sync", "check", f)
 	// The next amendment can be opened.
 	contains(t, mustRun(t, dir, ExitOK, "amend", f, "--title", "Next"), "opened amendment A2")
+}
+
+// TestErratumBeforeMerge: a wording fix approved with --erratum while the
+// feature is on its branch keeps the technical spec and the plan approved and
+// the phase where it was; without --erratum the edit reopens drafting.
+func TestErratumBeforeMerge(t *testing.T) {
+	dir, _, _ := validatedProject(t)
+	f := sddtest.Feature
+	read := func() string {
+		b, _ := os.ReadFile(filepath.Join(state.Layout{Root: dir}.SpecDir(f), "functional.md"))
+		return string(b)
+	}
+	writeSpec(t, dir, "functional.md", strings.Replace(read(), "then an account is created.", "then the account is created.", 1))
+	contains(t, mustRun(t, dir, ExitOK, "spec", "approve", f, "--functional", "--erratum"),
+		"erratum: the phase stays implemented", "technical.md and plan.md restamped", "/sdd validate user-signup")
+	out := mustRun(t, dir, ExitOK, "status", f)
+	contains(t, out, "technical.md   approved", "plan.md        approved")
+
+	writeSpec(t, dir, "functional.md", strings.Replace(read(), "- **AC-001:**", "- **AC-004:** Given a user, when they sign up twice, then the second attempt fails.\n- **AC-001:**", 1))
+	contains(t, mustRun(t, dir, ExitError, "spec", "approve", f, "--functional", "--erratum"), "an erratum keeps the IDs", "adds AC-004", "approve it without --erratum")
+	writeSpec(t, dir, "functional.md", strings.Replace(read(), "- **AC-004:** Given a user, when they sign up twice, then the second attempt fails.\n", "", 1))
+	mustRun(t, dir, ExitOK, "validate", f)
+	mustRun(t, dir, ExitOK, "merge", f)
 }

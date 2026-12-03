@@ -265,7 +265,7 @@ func TestErratumAfterMergeCLI(t *testing.T) {
 
 	contains(t, mustRun(t, dir, ExitOK, "status", sddtest.Feature), "validated", "edited after the merge")
 	contains(t, mustRun(t, dir, ExitOK, "spec", "approve", sddtest.Feature, "--technical"),
-		"erratum of a merged feature: the phase stays validated; plan.md restamped", "committed the specs and records")
+		"erratum: the phase stays validated; plan.md restamped", "committed the specs and records")
 	contains(t, git("log", "-1", "--format=%s"), "sdd(user-signup): approve an erratum to the technical spec")
 	contains(t, mustRun(t, dir, ExitOK, "status", sddtest.Feature), "Next: nothing: sdd/user-signup was merged into main")
 	contains(t, mustRun(t, dir, ExitOK, "validate", sddtest.Feature), "validation PASSED", "checked in the project checkout", "committed the specs and records")

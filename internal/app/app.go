@@ -612,7 +612,7 @@ var ErrBlocked = feature.ErrBlocked
 
 // ApproveOptions tune an approval.
 type ApproveOptions struct {
-	// Erratum confirms that a functional erratum of a merged feature that
+	// Erratum confirms that a functional erratum (before or after the merge) that
 	// rewords FRs or ACs keeps their meaning (`--erratum`).
 	Erratum bool
 }
@@ -654,7 +654,7 @@ func (a *App) ApproveWith(ctx context.Context, arg string, art workflow.Artifact
 		}
 		appr := f.State.Approvals[art]
 		out.Hash, out.By, out.Phase, out.Next = appr.Hash, appr.By, string(f.Phase), f.Next()
-		out.Erratum = f.Merged() && amendID == ""
+		out.Erratum = (f.Merged() || opts.Erratum) && amendID == ""
 		out.Reworded = f.Reworded
 		if c := f.State.Change(amendID); c != nil {
 			switch {

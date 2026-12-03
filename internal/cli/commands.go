@@ -190,7 +190,7 @@ func (a *App) runSpecApprove(ctx context.Context, args []string) error {
 	fs := a.newFlagSet("spec approve")
 	functional := fs.Bool("functional", false, "approve functional.md")
 	technical := fs.Bool("technical", false, "approve technical.md")
-	erratum := fs.Bool("erratum", false, "confirm that an erratum of a merged feature that rewords FRs or ACs keeps their meaning")
+	erratum := fs.Bool("erratum", false, "confirm the edit only fixes wording (an erratum): the derived specs and plan stay approved")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return err
@@ -229,7 +229,7 @@ func (a *App) approve(ctx context.Context, arg string, art workflow.Artifact, op
 	}
 	fmt.Fprintf(a.Stdout, "approved %s (%s) by %s\n", r.File, app.Short(r.Hash), r.By)
 	if r.Erratum {
-		fmt.Fprintf(a.Stdout, "erratum of a merged feature: the phase stays %s", r.Phase)
+		fmt.Fprintf(a.Stdout, "erratum: the phase stays %s", r.Phase)
 		if len(r.Reworded) > 0 {
 			fmt.Fprintf(a.Stdout, "; rewords %s with the same meaning", strings.Join(r.Reworded, ", "))
 		}
