@@ -11,7 +11,7 @@ import (
 // upgradeNote is added to tool results once the sdd binary on disk is no
 // longer the one this server runs (`go install` replaced it): the agent keeps
 // talking to the old version until the MCP server is restarted.
-const upgradeNote = "note: sdd was upgraded after this MCP server started, so these results come from the old version. Ask the user to reconnect the sdd MCP server (`/mcp` in Claude Code) or restart the agent session."
+const upgradeNote = "note: sdd was upgraded after this MCP server started, so these results come from the old version. Ask the user to restart the agent session (in Claude Code, reconnecting with `/mcp` may not restart a plugin's server)."
 
 // executable returns the path of the running binary and its file info at
 // start, or "" when it cannot be found.
