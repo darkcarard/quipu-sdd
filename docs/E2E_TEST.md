@@ -4,7 +4,7 @@ A manual walkthrough of the whole workflow in a real Claude Code session, on a t
 
 | Version | Agent | Status |
 |---|---|---|
-| v0.7 | Claude Code with the `quipu` plugin | Not run yet |
+| v0.7 | Claude Code with the `quipu` plugin | Passed (Claude Code 2.1.336, on mock-server; findings below) |
 | v0.6 | Claude Code (`/sdd-*` skills) | Passed (Claude Code 2.1.326) |
 | v0.6 | Codex CLI, Antigravity CLI | Not run yet (experimental; the v0.6 steps are in this file's history) |
 
@@ -120,3 +120,15 @@ On an existing project, replace steps 3–5 with `/sdd adopt`, then approve the 
 - Every `/sdd` human action: did the hook answer (✔/✘), and did the hand-back continue the work?
 - Where the agent got confused, and which sdd messages were ambiguous.
 - Approximate token usage.
+
+## v0.7 run (2026-12-03)
+Brownfield project upgraded from v0.6, one new feature (5 groups, 20 tasks) from `/sdd spec` to `/sdd merge`, three quick changes (one merged, two refused by the escalation checks), the safety checks of step 7 except interruption and missing worktree (covered by tests). Fixed before v0.7.0:
+- `sdd init --check` gives numbered upgrade steps from v0.6;
+- the hook's reply puts `→ Next:` under the ✔/✘ line (Claude Code shows the reason in one color); `/sdd help` is a fixed text;
+- git SHAs shown with 10 characters; `sdd status <feature>` shows the branch before implementation;
+- `--erratum` also works before the merge; records committed while a group is open stay out of its commit;
+- `group_verify` refuses `covers:` lines moved from another feature's tests without its qualifier;
+- `/sdd approve Q#` deletes the merged branch; `drop` names the `--force` command;
+- the prompt hook works when the session's directory was removed, and takes only the first line as the command.
+
+Open: Claude Code 2.1.336 ignores `suppressOriginalPrompt` (the reply still ends with "Original prompt"); `/mcp` may not restart a plugin's MCP server after an upgrade; mechanical changes over many files (license headers) and qualify-only `covers:` edits do not fit the quick lane.
