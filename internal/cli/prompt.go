@@ -111,14 +111,14 @@ func (a *App) runUserPromptSubmit(ctx context.Context, input []byte) []byte {
 	code := sub.Run(ctx, pl.argv)
 	body := strings.TrimRight(out.String(), "\n")
 	if code != ExitOK {
-		return blockReply("✘ " + pl.failed + "\n\n" + body)
+		return blockReply(lead("✘ "+pl.failed, body))
 	}
 	if pl.group != "" && pl.feature != "" && action == "approve" {
 		pl.handBack = groupsPending(p, pl.feature)
 	}
 	head := "✔ " + pl.done
 	if !pl.handBack {
-		return blockReply(head + "\n\n" + body)
+		return blockReply(lead(head, body))
 	}
 	var note string
 	if pl.quick != "" {
@@ -135,6 +135,28 @@ func (a *App) runUserPromptSubmit(ctx context.Context, input []byte) []byte {
 			"additionalContext": head + "\n" + note,
 		},
 	})
+}
+
+// lead puts the result's Next line right under its first line: Claude Code
+// shows the whole reply in one color, so the next step must not hide at
+// the end of the details.
+func lead(head, body string) string {
+	lines := strings.Split(body, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		next, ok := strings.CutPrefix(lines[i], "Next: ")
+		if !ok {
+			continue
+		}
+		rest := strings.TrimSpace(strings.Join(append(lines[:i:i], lines[i+1:]...), "\n"))
+		if rest == "" {
+			return head + "\n→ Next: " + next
+		}
+		return head + "\n→ Next: " + next + "\n\n" + rest
+	}
+	if body == "" {
+		return head
+	}
+	return head + "\n\n" + body
 }
 
 func blockReply(reason string) []byte {

@@ -461,11 +461,11 @@ func FormatMerged(r Merged) string {
 	var sb strings.Builder
 	switch {
 	case r.Already:
-		fmt.Fprintf(&sb, "%s was already merged into %s: recorded the merge (%s)\n", r.Branch, r.Into, Short(r.SHA))
+		fmt.Fprintf(&sb, "%s was already merged into %s: recorded the merge (%s)\n", r.Branch, r.Into, ShortSHA(r.SHA))
 	case r.FF:
-		fmt.Fprintf(&sb, "merged %s into %s (fast-forward, %s)\n", r.Branch, r.Into, Short(r.SHA))
+		fmt.Fprintf(&sb, "merged %s into %s (fast-forward, %s)\n", r.Branch, r.Into, ShortSHA(r.SHA))
 	default:
-		fmt.Fprintf(&sb, "merged %s into %s (with a merge commit, %s)\n", r.Branch, r.Into, Short(r.SHA))
+		fmt.Fprintf(&sb, "merged %s into %s (with a merge commit, %s)\n", r.Branch, r.Into, ShortSHA(r.SHA))
 	}
 	if r.Removed {
 		sb.WriteString("removed the worktree; the branch is kept\n")
@@ -484,7 +484,7 @@ func FormatRecords(sha, note string) string {
 	case note != "":
 		return "warning: " + note + "\n"
 	case sha != "":
-		return fmt.Sprintf("committed the specs and records (%s)\n", Short(sha))
+		return fmt.Sprintf("committed the specs and records (%s)\n", ShortSHA(sha))
 	}
 	return ""
 }

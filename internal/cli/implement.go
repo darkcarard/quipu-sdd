@@ -224,7 +224,7 @@ func (a *App) runApproveGroup(ctx context.Context, args []string) error {
 	}
 	fmt.Fprintf(a.Stdout, "approved %s\n", r.Group)
 	if r.Review != "" {
-		fmt.Fprintf(a.Stdout, "committed its review report (%s)\n", app.Short(r.Review))
+		fmt.Fprintf(a.Stdout, "committed its review report (%s)\n", app.ShortSHA(r.Review))
 	}
 	if r.Note != "" {
 		fmt.Fprintf(a.Stdout, "note: %s\n", r.Note)

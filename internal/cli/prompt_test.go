@@ -108,7 +108,7 @@ func TestPromptHookApprovesSpecs(t *testing.T) {
 		t.Errorf("plan not waiting: %+v", r)
 	}
 	_, r = typePrompt(t, dir, "/sdd approve")
-	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Approved functional spec · user-signup\n\n") ||
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Approved functional spec · user-signup\n→ Next: draft the technical spec with your agent (`/sdd tech user-signup`)") ||
 		!strings.Contains(r.Reason, "approved specs/user-signup/functional.md") {
 		t.Errorf("approve functional: %+v", r)
 	}
@@ -194,7 +194,7 @@ func TestPromptHookMergeFixAndDrop(t *testing.T) {
 	dir, _, git := validatedProject(t)
 	f := sddtest.Feature
 	_, r := typePrompt(t, dir, "/sdd merge")
-	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Merged\n\n") {
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Merged\n→ Next: nothing: sdd/user-signup was merged") {
 		t.Fatalf("merge: %+v", r)
 	}
 	contains(t, git("log", "-1", "--format=%s", "main"), "sdd(user-signup)")
@@ -252,5 +252,19 @@ func TestRouterSkillNamesEveryAction(t *testing.T) {
 	}
 	for _, a := range promptActions {
 		contains(t, string(b), "`"+a+"`")
+	}
+}
+
+func TestLeadPutsNextFirst(t *testing.T) {
+	cases := []struct{ body, want string }{
+		{"approved x\nphase: y\n\nNext: do z", "✔ A\n→ Next: do z\n\napproved x\nphase: y"},
+		{"Next: do z", "✔ A\n→ Next: do z"},
+		{"no next here", "✔ A\n\nno next here"},
+		{"", "✔ A"},
+	}
+	for _, c := range cases {
+		if got := lead("✔ A", c.body); got != c.want {
+			t.Errorf("lead(%q) = %q, want %q", c.body, got, c.want)
+		}
 	}
 }

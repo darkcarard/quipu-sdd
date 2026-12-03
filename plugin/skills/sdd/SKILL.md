@@ -1,7 +1,7 @@
 ---
 name: sdd
 description: Quipu (sdd) Spec-Driven Development. The user types /sdd <subcommand> to route a request, make a quick change, specify, plan, implement, change, adopt or review features, and to approve them.
-argument-hint: <subcommand> [feature | group] [text]
+argument-hint: help | do | spec | implement | approve … (help lists them)
 disable-model-invocation: true
 ---
 
@@ -13,8 +13,8 @@ Its first word is the subcommand. Use the `sdd` MCP tools; if they are not avail
 - `status [<feature>]`: call `status` and show the result.
 - `trace <ID> | <feature>`: call `trace` and show the result.
 - `validate [<feature>]`: run `sdd validate <feature>` in the shell (integration tests and every check; writes the report) and summarize the result; when it passes, the user merges with `/sdd merge <feature>`.
-- No subcommand, or `help`: list these subcommands and the human actions below in a few lines.
-- Anything else: say it is not a Quipu subcommand and show the list.
+- No subcommand, or `help`: call `guide` with topic `sdd-help` and do what it says.
+- Anything else: say it is not a Quipu subcommand, and show the list from `guide` topic `sdd-help`.
 
 **Human actions**: `approve`, `revise`, `review`, `merge`, `resume`, `clean`, `drop`. Quipu's prompt hook carries them out as the user before you see the prompt. Never run them yourself, in any form.
 - If the hook's result is in your context (a line starting with ✔), do what it says: after `revise` or a group approval, call `task_next` for the feature and continue implementing; after `revise Q#`, address the feedback and call `group_verify` with the `Q#`.
