@@ -39,6 +39,7 @@ func gitProject(t *testing.T) string {
 		"created  .sdd/worktrees/user-signup/specs/user-signup/functional.md")
 	writeSpec(t, dir, "functional.md", sddtest.Functional)
 	mustRun(t, dir, ExitOK, "spec", "approve", sddtest.Feature, "--functional")
+	contains(t, mustRun(t, dir, ExitOK, "status", sddtest.Feature), "Branch:  sdd/user-signup, in .sdd/worktrees/user-signup")
 	tech := sddtest.Technical
 	i, j := strings.Index(tech, "  build:"), strings.Index(tech, "---\n\n#")
 	tech = tech[:i] + "  build: test ! -f BUILD_FAIL\n  lint: \"true\"\n  test: test ! -f TEST_FAIL\n  integration: \"true\"\n" + tech[j:]

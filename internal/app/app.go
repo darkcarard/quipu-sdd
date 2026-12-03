@@ -377,6 +377,7 @@ func (a *App) Status(arg string) (Detail, error) {
 		return Detail{}, err
 	}
 	d := Detail{Summary: summarize(f), Description: f.State.Description, Next: f.Next()}
+	d.Branch = d.Summary.Branch // the feature's own branch, from spec new on
 	if len(f.State.Groups) > 0 {
 		d.Groups = implement.Progress(f)
 		if f.WorktreeExists() {
