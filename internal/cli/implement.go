@@ -101,7 +101,7 @@ func (a *App) runTask(ctx context.Context, args []string) error {
 }
 
 func (a *App) runGroup(ctx context.Context, args []string) error {
-	const usage = "sdd group verify <feature>"
+	const usage = "sdd group verify <feature | Q#>"
 	if len(args) == 0 || args[0] != "verify" {
 		return a.usageErr(usage)
 	}
@@ -114,6 +114,9 @@ func (a *App) runGroup(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	if app.IsQuickID(arg) {
+		return a.quickVerify(ctx, p, arg)
+	}
 	v, err := p.GroupVerify(ctx, arg)
 	if err != nil {
 		return err
@@ -125,7 +128,7 @@ func (a *App) runGroup(ctx context.Context, args []string) error {
 	return nil
 }
 
-const reviewUsage = "sdd review [<group> | <feature>] [--diff | --no-open | --context]"
+const reviewUsage = "sdd review [<group> | <feature> | <Q#>] [--diff | --no-open | --context]"
 
 func (a *App) runReview(ctx context.Context, args []string) error {
 	fs := a.newFlagSet("review")
@@ -142,6 +145,12 @@ func (a *App) runReview(ctx context.Context, args []string) error {
 	p, err := a.open()
 	if err != nil {
 		return err
+	}
+	if app.IsQuickID(arg) {
+		if *brief {
+			return a.usageErr(reviewUsage)
+		}
+		return a.quickReview(ctx, p, arg, *diff, *noOpen)
 	}
 	if *brief {
 		var text string
@@ -193,13 +202,21 @@ func (a *App) runReview(ctx context.Context, args []string) error {
 
 func (a *App) runApproveGroup(ctx context.Context, args []string) error {
 	fs := a.newFlagSet("approve")
-	arg, err := a.optionalTarget(fs, args, "sdd approve [<group> | <feature>]")
+	arg, err := a.optionalTarget(fs, args, "sdd approve [<group> | <feature> | <Q#>]")
 	if err != nil {
 		return err
 	}
 	p, err := a.open()
 	if err != nil {
 		return err
+	}
+	if app.IsQuickID(arg) {
+		r, err := p.QuickApprove(ctx, arg)
+		if err != nil {
+			return err
+		}
+		fmt.Fprint(a.Stdout, app.FormatQuickApproved(r))
+		return nil
 	}
 	r, err := p.ApproveGroup(ctx, arg)
 	if err != nil {
@@ -219,7 +236,7 @@ func (a *App) runApproveGroup(ctx context.Context, args []string) error {
 func (a *App) runRevise(ctx context.Context, args []string) error {
 	fs := a.newFlagSet("revise")
 	msg := fs.String("m", "", "what the agent should change (required)")
-	const usage = `sdd revise [<group> | <feature>] -m "<feedback>"`
+	const usage = `sdd revise [<group> | <feature> | <Q#>] -m "<feedback>"`
 	arg, err := a.optionalTarget(fs, args, usage)
 	if err != nil {
 		return err
@@ -231,6 +248,14 @@ func (a *App) runRevise(ctx context.Context, args []string) error {
 	p, err := a.open()
 	if err != nil {
 		return err
+	}
+	if app.IsQuickID(arg) {
+		c, err := p.QuickRevise(ctx, arg, *msg)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(a.Stdout, "%s is back in progress with your feedback (revision %d).\n\nNext: %s\n", c.ID, c.Revisions, c.Next())
+		return nil
 	}
 	g, err := p.Revise(ctx, arg, *msg)
 	if err != nil {

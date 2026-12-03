@@ -21,7 +21,7 @@ import (
 const Name = "sdd"
 
 // Tools lists the tool names, in registration order.
-var Tools = []string{"status", "guide", "spec_new", "plan_new", "fix_new", "amend_open", "lint", "sync_check", "trace", "task_next", "task_done", "group_verify", "review_context", "adopt_context"}
+var Tools = []string{"status", "guide", "spec_new", "plan_new", "fix_new", "amend_open", "quick_new", "lint", "sync_check", "trace", "task_next", "task_done", "group_verify", "review_context", "adopt_context"}
 
 // Run serves the project over stdin/stdout until ctx is cancelled or the client disconnects.
 func Run(ctx context.Context, a *app.App) error {
@@ -38,12 +38,23 @@ func New(a *app.App) *mcp.Server {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "status",
-		Description: "Phase and next step of every feature, or detailed status of one.",
+		Description: "Phase and next step of every feature, or detailed status of one (or of a quick change: Q#).",
 		Annotations: readOnly,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in featureArg) (*mcp.CallToolResult, any, error) {
 		if in.Feature == "" {
 			list, err := a.Overview()
-			return text(app.FormatOverview(list), err)
+			if err != nil {
+				return nil, nil, err
+			}
+			qs, err := a.QuickList()
+			return text(app.FormatOverview(list)+app.FormatOpenQuick(qs), err)
+		}
+		if app.IsQuickID(in.Feature) {
+			c, err := a.Quick(in.Feature)
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(app.FormatQuick(c), nil)
 		}
 		d, err := a.Status(in.Feature)
 		return text(app.FormatDetail(d), err)
@@ -101,6 +112,17 @@ func New(a *app.App) *mcp.Server {
 	})
 
 	mcp.AddTool(s, &mcp.Tool{
+		Name:        "quick_new",
+		Description: "Open a quick change (Q#): a small change no spec describes (refactor, dependency bump, config, messages, cleanup), on its own worktree. Then group_verify with the Q#.",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in quickNewArgs) (*mcp.CallToolResult, any, error) {
+		q, err := as(a, req).NewQuick(ctx, in.Title)
+		if err != nil {
+			return nil, nil, err
+		}
+		return text(app.FormatQuickStarted(q), nil)
+	})
+
+	mcp.AddTool(s, &mcp.Tool{
 		Name:        "lint",
 		Description: "Check a feature's specs and plan (or all features). Errors block approval: run after every edit.",
 		Annotations: readOnly,
@@ -120,11 +142,14 @@ func New(a *app.App) *mcp.Server {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "trace",
-		Description: "Follow an ID (FR-001, AC-002, T1.2, optionally feature/ID) through specs, plan, commits and tests. With matrix=true, id is a feature.",
+		Description: "Follow an ID (FR-001, AC-002, T1.2, optionally feature/ID; or a quick change Q3) through specs, plan, commits and tests. With matrix=true, id is a feature.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in traceArgs) (*mcp.CallToolResult, any, error) {
 		if in.Matrix {
 			return text(a.Matrix(ctx, in.ID))
+		}
+		if app.IsQuickID(in.ID) {
+			return text(a.TraceQuick(ctx, in.ID))
 		}
 		entries, err := a.Trace(ctx, in.ID)
 		return text(app.FormatTrace(entries), err)
@@ -150,8 +175,15 @@ func New(a *app.App) *mcp.Server {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "group_verify",
-		Description: "Implementation: when the group's tasks are done, run build, lint and test. On success the group is committed and waits for the user's review: stop. On failure, fix and retry.",
+		Description: "Implementation: when the group's tasks are done (feature), or a quick change is made (Q#), run build, lint and test. On success it is committed and waits for the user's review: stop. On failure, fix and retry.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in requiredFeatureArg) (*mcp.CallToolResult, any, error) {
+		if app.IsQuickID(in.Feature) {
+			v, err := as(a, req).QuickVerify(ctx, in.Feature)
+			if err == nil && !v.Passed {
+				return failure(app.FormatQuickVerified(v))
+			}
+			return text(app.FormatQuickVerified(v), err)
+		}
 		v, err := as(a, req).GroupVerify(ctx, in.Feature)
 		if err == nil && !v.Passed {
 			return failure(app.FormatVerified(v))
@@ -186,6 +218,10 @@ type taskDoneArgs struct {
 type reviewArgs struct {
 	Feature string `json:"feature,omitempty" jsonschema:"feature name or title"`
 	Group   string `json:"group,omitempty" jsonschema:"group ID (G2); with no feature, the feature whose current group it is"`
+}
+
+type quickNewArgs struct {
+	Title string `json:"title" jsonschema:"one line: what the change does"`
 }
 
 type featureArg struct {

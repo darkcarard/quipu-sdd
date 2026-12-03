@@ -13,7 +13,7 @@ const HookCommand = "sdd hook pre-tool-use"
 
 // humanOnly finds a human-only sdd command anywhere in a shell command line,
 // so wrappers (bash -c "…", env, xargs, $(…), a path to the binary) do not hide it.
-var humanOnly = regexp.MustCompile(`(?:^|[^A-Za-z0-9_.-])sdd(?:\.exe)?\s+((?:spec|plan|fix)\s+approve|(?:fix|amend)\s+drop|approve|revise|resume|clean|merge)\b`)
+var humanOnly = regexp.MustCompile(`(?:^|[^A-Za-z0-9_.-])sdd(?:\.exe)?\s+((?:spec|plan|fix)\s+approve|(?:fix|amend|quick)\s+drop|approve|revise|resume|clean|merge)\b`)
 
 // Guard returns why a shell command must not run when an agent issues it, or
 // "" when it may. Text a heredoc feeds to a command that only stores it (a
@@ -44,7 +44,7 @@ func Guard(command string) string {
 
 // humanOnlyArgv finds a human-only command written as an argument list, as a
 // script passes it to a process call: ['sdd', 'approve', …].
-var humanOnlyArgv = regexp.MustCompile(`["'](?:[^"'\s]*/)?sdd(?:\.exe)?["']\s*,\s*["']((?:spec|plan|fix)["']\s*,\s*["']approve|(?:fix|amend)["']\s*,\s*["']drop|approve|revise|resume|clean|merge)["']`)
+var humanOnlyArgv = regexp.MustCompile(`["'](?:[^"'\s]*/)?sdd(?:\.exe)?["']\s*,\s*["']((?:spec|plan|fix)["']\s*,\s*["']approve|(?:fix|amend|quick)["']\s*,\s*["']drop|approve|revise|resume|clean|merge)["']`)
 
 // helpArg matches the text after a human-only command whose first argument
 // asks for its usage.

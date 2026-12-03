@@ -13,6 +13,7 @@ import (
 
 	"github.com/darkcarard/quipu-sdd/internal/app"
 	"github.com/darkcarard/quipu-sdd/internal/feature"
+	"github.com/darkcarard/quipu-sdd/internal/quick"
 	"github.com/darkcarard/quipu-sdd/internal/state"
 	"github.com/darkcarard/quipu-sdd/internal/workflow"
 )
@@ -61,6 +62,7 @@ type promptPlan struct {
 	// the work (revise, or a group approval with groups still pending).
 	handBack bool
 	feedback string // revise: what the agent should change
+	quick    string // revise: the quick change sent back
 }
 
 // runUserPromptSubmit answers a UserPromptSubmit hook call: a prompt that
@@ -119,7 +121,9 @@ func (a *App) runUserPromptSubmit(ctx context.Context, input []byte) []byte {
 		return blockReply(head + "\n\n" + body)
 	}
 	var note string
-	if action == "revise" {
+	if pl.quick != "" {
+		note = fmt.Sprintf("The user sent quick change %s back with this feedback (already recorded by sdd; do not run any sdd command to record it):\n\n%s\n\nContinue: make the change in its worktree (status with feature %s shows it), then call group_verify with feature %s.", pl.quick, pl.feedback, pl.quick, pl.quick)
+	} else if action == "revise" {
 		note = fmt.Sprintf("The user sent %s of %s back with this feedback (already recorded by sdd; do not run any sdd command to record it):\n\n%s\n\nContinue: call task_next for %s; it returns the feedback with the task to redo.", pl.group, pl.feature, pl.feedback, pl.feature)
 	} else {
 		note = fmt.Sprintf("The user approved %s of %s (already recorded by sdd; do not run any approval yourself). Continue with the next group: call task_next for %s.\n\nsdd said:\n%s", pl.group, pl.feature, pl.feature, body)
@@ -167,7 +171,10 @@ func planPrompt(p *app.App, action, rest string) (promptPlan, error) {
 		return planRevise(p, rest)
 	case "review":
 		pl := promptPlan{argv: append([]string{"review"}, words...), done: "Review", failed: "Could not open the review"}
-		if len(pos) == 1 {
+		if len(pos) == 1 && app.IsQuickID(pos[0]) {
+			id := strings.ToUpper(pos[0])
+			pl.done, pl.failed = "Review of quick change "+id, "Could not open the review of quick change "+id
+		} else if len(pos) == 1 {
 			if name, group, err := p.ResolveGroup(pos[0]); err == nil {
 				pl.done, pl.failed = withFeature("Review of "+orFeature(group, name), name), withFeature("Could not open the review of "+orFeature(group, name), name)
 			}
@@ -201,6 +208,7 @@ func splitFlags(words []string) (flags, pos []string) {
 	return flags, pos
 }
 
+// withFeature appends the feature to a label (nothing for a quick change).
 func withFeature(s, name string) string {
 	if name == "" || strings.Contains(s, name) {
 		return s
@@ -245,6 +253,9 @@ func planApprove(p *app.App, pos, flags []string) (promptPlan, error) {
 		if len(pos) == 2 {
 			only = pos[1]
 		}
+	case app.IsQuickID(pos[0]) && len(pos) == 1:
+		id := strings.ToUpper(pos[0])
+		match = func(w approval) bool { return w.what == "quick change "+id }
 	case app.IsGroupID(pos[0]):
 		id := strings.ToUpper(pos[0])
 		match = func(w approval) bool { return w.group == id || w.what == "fix "+id }
@@ -270,8 +281,9 @@ func planApprove(p *app.App, pos, flags []string) (promptPlan, error) {
 	switch {
 	case len(hits) == 1:
 		w := hits[0]
-		return promptPlan{argv: append(w.argv, flags...), done: "Approved " + w.what + " · " + w.feature,
-			failed: "Could not approve " + w.what + " · " + w.feature, feature: w.feature, group: w.group}, nil
+		label := withFeature(w.what, w.feature)
+		return promptPlan{argv: append(w.argv, flags...), done: "Approved " + label,
+			failed: "Could not approve " + label, feature: w.feature, group: w.group}, nil
 	case len(hits) == 0 && target == "":
 		return promptPlan{}, errors.New("nothing is waiting for your approval (see `sdd status`)")
 	case len(hits) == 0:
@@ -279,13 +291,15 @@ func planApprove(p *app.App, pos, flags []string) (promptPlan, error) {
 	}
 	var list []string
 	for _, w := range hits {
-		list = append(list, w.what+" · "+w.feature)
+		list = append(list, withFeature(w.what, w.feature))
 	}
 	return promptPlan{}, fmt.Errorf("several things are waiting for your approval (%s): say which one, e.g. `/sdd approve %s`", strings.Join(list, "; "), example(hits[0]))
 }
 
 func example(w approval) string {
 	switch {
+	case w.feature == "":
+		return strings.TrimPrefix(w.what, "quick change ")
 	case w.group != "":
 		return w.group + " " + w.feature
 	case strings.HasPrefix(w.what, "fix "):
@@ -314,6 +328,9 @@ func artifactLabel(a workflow.Artifact) string {
 // merged feature), a group awaiting review, a fix record.
 func waitingApprovals(p *app.App, only string) ([]approval, error) {
 	var names []string
+	if app.IsQuickID(only) {
+		return nil, nil
+	}
 	if only != "" {
 		name, err := p.Resolve(only)
 		if err != nil {
@@ -327,6 +344,14 @@ func waitingApprovals(p *app.App, only string) ([]approval, error) {
 		}
 	}
 	var out []approval
+	if only == "" {
+		qs, _ := p.QuickList()
+		for _, c := range qs {
+			if c.Phase == quick.AwaitingReview {
+				out = append(out, approval{what: "quick change " + c.ID, argv: []string{"approve", c.ID}})
+			}
+		}
+	}
 	for _, n := range names {
 		f, err := feature.Load(p.Layout, p.Config, n)
 		if err != nil {
@@ -376,7 +401,7 @@ func waitingApprovals(p *app.App, only string) ([]approval, error) {
 // first word is the target when it names a group or a feature; everything
 // after it is the feedback, as typed.
 func planRevise(p *app.App, rest string) (promptPlan, error) {
-	const usage = "usage: /sdd revise [<group> | <feature>] <what the agent should change>"
+	const usage = "usage: /sdd revise [<group> | <feature> | <Q#>] <what the agent should change>"
 	target, feedback := "", rest
 	if word, tail := cutWord(rest); app.IsGroupID(word) || isFeature(p, word) {
 		target, feedback = word, strings.TrimSpace(tail)
@@ -385,6 +410,18 @@ func planRevise(p *app.App, rest string) (promptPlan, error) {
 		feedback = strings.TrimSpace(m)
 	}
 	feedback = unquote(feedback)
+	if word, tail := cutWord(rest); app.IsQuickID(word) {
+		fb := strings.TrimSpace(tail)
+		if m, ok := strings.CutPrefix(fb, "-m "); ok {
+			fb = strings.TrimSpace(m)
+		}
+		if fb = unquote(fb); fb == "" {
+			return promptPlan{}, errors.New("say what the agent should change; " + usage)
+		}
+		id := strings.ToUpper(word)
+		return promptPlan{argv: []string{"revise", id, "-m", fb}, done: "Sent quick change " + id + " back to the agent",
+			failed: "Could not revise quick change " + id, quick: id, handBack: true, feedback: fb}, nil
+	}
 	if feedback == "" {
 		return promptPlan{}, errors.New("say what the agent should change; " + usage)
 	}
@@ -436,11 +473,14 @@ func unquote(s string) string {
 
 // planDrop handles `/sdd drop <F#|A#> [<feature>] [--force]`.
 func planDrop(p *app.App, pos, flags []string) (promptPlan, error) {
-	const usage = "usage: /sdd drop <F#|A#> [<feature>] [--force]"
+	const usage = "usage: /sdd drop <F#|A#> [<feature>] [--force] | /sdd drop <Q#> [--force]"
 	if len(pos) == 0 || len(pos) > 2 {
 		return promptPlan{}, errors.New(usage)
 	}
 	id := strings.ToUpper(pos[0])
+	if app.IsQuickID(id) && len(pos) == 1 {
+		return promptPlan{argv: append([]string{"quick", "drop", id}, flags...), done: "Dropped quick change " + id, failed: "Could not drop quick change " + id}, nil
+	}
 	var kind, cmd string
 	switch id[0] {
 	case 'F':

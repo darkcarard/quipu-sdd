@@ -19,11 +19,19 @@ func (a *App) runStatus(_ context.Context, args []string) error {
 		return err
 	}
 	if len(pos) > 1 {
-		return a.usageErr("sdd status [<feature>]")
+		return a.usageErr("sdd status [<feature> | <Q#>]")
 	}
 	p, err := a.open()
 	if err != nil {
 		return err
+	}
+	if len(pos) == 1 && app.IsQuickID(pos[0]) {
+		c, err := p.Quick(pos[0])
+		if err != nil {
+			return err
+		}
+		fmt.Fprint(a.Stdout, app.FormatQuick(c))
+		return nil
 	}
 	if len(pos) == 1 {
 		d, err := p.Status(pos[0])
@@ -38,6 +46,11 @@ func (a *App) runStatus(_ context.Context, args []string) error {
 		return err
 	}
 	fmt.Fprint(a.Stdout, app.FormatOverview(list))
+	qs, err := p.QuickList()
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(a.Stdout, app.FormatOpenQuick(qs))
 	return nil
 }
 
@@ -341,7 +354,7 @@ func (a *App) runSync(_ context.Context, args []string) error {
 	return nil
 }
 
-const traceUsage = `sdd trace [<feature>/]<ID>
+const traceUsage = `sdd trace [<feature>/]<ID> | <Q#>
        sdd trace --matrix <feature>`
 
 func (a *App) runTrace(_ context.Context, args []string) error {
@@ -357,6 +370,14 @@ func (a *App) runTrace(_ context.Context, args []string) error {
 	p, err := a.open()
 	if err != nil {
 		return err
+	}
+	if app.IsQuickID(pos[0]) && !*matrix {
+		out, err := p.TraceQuick(context.Background(), pos[0])
+		if err != nil {
+			return err
+		}
+		fmt.Fprint(a.Stdout, out)
+		return nil
 	}
 	if *matrix {
 		m, err := p.Matrix(context.Background(), pos[0])

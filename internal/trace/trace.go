@@ -51,6 +51,9 @@ type Entry struct {
 	Commits []string
 	// Tests are the test references that cover the ID ("path:line").
 	Tests []string
+	// Quick are the merged quick changes that touched files of the ID's
+	// commits afterwards ("Q3 <title>").
+	Quick []string
 
 	linked   bool
 	baseline bool
@@ -250,6 +253,9 @@ func (e Entry) Render() string {
 		rows = append(rows, row{"commits", impl(e.Commits)}, row{"tests", impl(e.Tests)})
 	case e.Kind == KindGroup, e.Kind == KindTask:
 		rows = append(rows, row{"commit", impl(e.Commits)})
+	}
+	if len(e.Quick) > 0 {
+		rows = append(rows, row{"quick", list(e.Quick)})
 	}
 	for i, r := range rows {
 		branch := "├─"

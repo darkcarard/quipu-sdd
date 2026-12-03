@@ -41,6 +41,8 @@ type Config struct {
 	MCPServers       []MCPServer `yaml:"mcp_servers"`
 	Audit            Audit       `yaml:"audit"`
 	Review           Review      `yaml:"review"`
+	// Commands verify quick changes, which have no technical spec.
+	Commands Commands `yaml:"commands"`
 
 	// env is the merged view of .env and the process environment (not serialized).
 	env map[string]string
@@ -79,6 +81,18 @@ type Limits struct {
 	FixMaxFiles    int `yaml:"fix_max_files"`
 	FixMaxLines    int `yaml:"fix_max_lines"`
 	AmendMaxGroups int `yaml:"amend_max_groups"`
+	// QuickMaxFiles and QuickMaxLines bound a quick change, test files
+	// excluded (docs/design/M10-M13.md, "The quick lane").
+	QuickMaxFiles int `yaml:"quick_max_files"`
+	QuickMaxLines int `yaml:"quick_max_lines"`
+}
+
+// Commands are the project-wide verification commands of quick changes.
+// Empty ones fall back to the commands the approved technical specs share.
+type Commands struct {
+	Build string `yaml:"build"`
+	Lint  string `yaml:"lint"`
+	Test  string `yaml:"test"`
 }
 
 // MCPServer is an MCP server spawned over stdio. Only tools listed in AllowTools
@@ -132,6 +146,8 @@ func Default() Config {
 			FixMaxFiles:     5,
 			FixMaxLines:     150,
 			AmendMaxGroups:  2,
+			QuickMaxFiles:   5,
+			QuickMaxLines:   150,
 		},
 	}
 }
@@ -150,6 +166,15 @@ limits:
   fix_max_files: 5            # a fix changes at most this many files, tests excluded
   fix_max_lines: 150          # ...and this many lines, tests excluded
   amend_max_groups: 2         # groups in an amendment's plan; above it, make a new feature
+  quick_max_files: 5          # a quick change (/sdd quick) changes at most this many files, tests excluded
+  quick_max_lines: 150        # ...and this many lines, tests excluded
+
+# Verification of quick changes, which have no technical spec. An empty command
+# uses the one the approved technical specs agree on.
+commands:
+  build: ""
+  lint: ""
+  test: ""
 
 review:
   editor: ""                  # sdd review opens diffs side by side here (code, codium, cursor...); "" detects one, "none" prints them

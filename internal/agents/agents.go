@@ -25,7 +25,7 @@ var Names = []string{"claude", "codex", "antigravity", "generic"}
 
 // DeniedCommands are the human-only commands the agent must not run.
 var DeniedCommands = []string{"sdd spec approve", "sdd plan approve", "sdd approve", "sdd revise", "sdd resume", "sdd clean", "sdd merge",
-	"sdd fix approve", "sdd fix drop", "sdd amend drop"}
+	"sdd fix approve", "sdd fix drop", "sdd amend drop", "sdd quick drop"}
 
 // File is one integration file.
 type File struct {
@@ -219,10 +219,10 @@ prefix_rule(
 )
 
 prefix_rule(
-    pattern = ["sdd", ["fix", "amend"], "drop"],
+    pattern = ["sdd", ["fix", "amend", "quick"], "drop"],
     decision = "forbidden",
-    justification = "dropping a fix or an amendment belongs to the user: ask them to run it",
-    match = ["sdd fix drop demo F1", "sdd amend drop demo A1"],
+    justification = "dropping a fix, an amendment or a quick change belongs to the user: ask them to run it",
+    match = ["sdd fix drop demo F1", "sdd amend drop demo A1", "sdd quick drop Q1"],
 )
 `
 
