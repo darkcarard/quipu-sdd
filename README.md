@@ -15,11 +15,13 @@ You work in four gated phases:
 3. **Implement:** the agent implements one task at a time on the feature's own branch. `sdd` builds and tests, makes one commit per group, and waits for your review.
 4. **Validate:** integration tests run, the specs, plan and code are checked for synchronization, and you merge.
 
+Architecture decisions (a store, a framework, how users sign in) are project records, not buried in one spec: `/sdd decide` analyzes the options with you, **you** set the criteria's weights and choose, and the technical specs reference the ADR you accept.
+
 Small changes that no spec describes (a refactor, a dependency bump) take the **quick lane**: one verified commit that your approval merges. `sdd` checks with numbers that they really are small and change no specified behavior.
 
 Every action is journaled and checkpointed. Requirement IDs can be traced from the spec to commits and tests, and an interrupted run can be resumed.
 
-> Status: **v0.7, one entry point.** Everything goes through `/sdd` in Claude Code. Your approvals (`/sdd approve …`) are carried out by Quipu's prompt hook before the model sees them, so the agent can never approve. Each feature lives on its branch `sdd/<feature>` from its first spec until you merge it. Codex CLI, Antigravity CLI and other agents remain supported experimentally, as of v0.6. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> Status: **v0.8, decisions.** Project-wide ADRs and the analysis behind them (DARs) in `specs/decisions/`, accepted by you and required by the technical specs that rely on them. Everything goes through `/sdd` in Claude Code. Your approvals (`/sdd approve …`) are carried out by Quipu's prompt hook before the model sees them, so the agent can never approve. Each feature lives on its branch `sdd/<feature>` from its first spec until you merge it. Codex CLI, Antigravity CLI and other agents remain supported experimentally, as of v0.6. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Install
 
@@ -47,6 +49,7 @@ claude plugin install quipu@quipu-sdd --scope project   # once per person
 ```text
 /sdd spec User signup with email     # the agent interviews you and drafts the functional spec
 /sdd approve spec user-signup        # you approve (the agent cannot)
+/sdd decide Which database?          # weighted analysis with you, then an ADR → /sdd approve ADR-001
 /sdd tech user-signup                # the technical spec   → /sdd approve tech user-signup
 /sdd plan user-signup                # the plan             → /sdd approve plan user-signup
 /sdd implement user-signup           # the agent implements the first group, task by task
@@ -68,9 +71,11 @@ claude plugin install quipu@quipu-sdd --scope project   # once per person
 ```
 sdd.yaml                     # limits and the quick lane's verification commands
 specs/<feature>/             # functional.md, technical.md, plan.md
+specs/decisions/             # ADR-001-<slug>.md, DAR-001-<slug>.md (in the project checkout)
 .sdd/templates/, profiles/   # customizable templates and language profiles
 .sdd/features/<feature>/     # state.json, journal.jsonl, log.md, report.md
 .sdd/quick/                  # quick changes: Q1.json, journal.jsonl
+.sdd/decisions/              # ADR approvals and journal
 .claude/settings.json        # the Quipu plugin, permission rules, the guard hook
 ```
 

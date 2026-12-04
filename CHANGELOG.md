@@ -4,6 +4,26 @@ All notable changes to Quipu (`sdd`). Versions follow [semantic versioning](http
 
 To update: `go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`, then follow the release's "Upgrading a project" notes.
 
+## v0.8.0 (2026-12-11)
+
+Decisions: architecture decisions are project records that you accept, and technical specs rely on them.
+
+### Added
+- **Project decisions in `specs/decisions/`**, shared by every feature and kept in the project checkout. An **ADR** (`ADR-###-<slug>.md`: Context, Decision, Consequences; status `proposed`, `accepted`, `superseded` or `deprecated`) is the decision; a **DAR** (`DAR-###-<slug>.md`: question, weighted criteria, alternatives, evaluation table, recommendation) is the analysis behind it and is never approved.
+- **`/sdd decide "<question>"`**: the agent interviews you. It proposes criteria and **you set the weights**, proposes alternatives (you may add one), scores them with a reason each (you may correct any score) and recommends; **you choose**. Then it drafts the ADR, linked to the DAR. A decision you already made goes straight to its ADR. MCP `decision_new`; CLI `sdd decision new adr|dar "<title>" [--dar DAR-###] [--supersedes ADR-###]` and `sdd decision list`; guide topic `decide`.
+- **`/sdd approve ADR-###`** (human-only) accepts an ADR: it refuses empty sections and broken links, marks the ADRs it supersedes, fills in the DAR's `adr:`, records the approval in `.sdd/decisions/state.json` and `journal.jsonl`, and commits `sdd(decisions): accept ADR-### …` on the checkout's branch. An accepted ADR edited afterwards is reported until you accept it again as an erratum; a `status: accepted` written by hand is an error. `/sdd approve` alone includes proposed ADRs.
+- **Technical specs reference decisions**: `## Decisions` lists `- ADR-012: <title>`. Lint reports an unknown ADR (error) and a superseded or deprecated one (warning); **approving the technical spec is refused while a referenced ADR is not accepted**; `sync check` warns when one is superseded later. While drafting a technical spec, a significant decision with no ADR makes the agent stop and propose `/sdd decide`.
+- `sdd status` lists the decisions awaiting your approval; `sdd trace ADR-###` shows status, approval, the DAR, supersession and the features that reference it; `sdd trace DAR-###` the ADR it resolved into. `sdd spec lint` and `sdd sync check` without a feature check the decisions too; `lint` with feature `decisions` checks only them.
+
+### Changed
+- The technical spec template's `## Decisions` holds references instead of `### ADR-###` definitions. `/sdd adopt` records the decisions it sees in the code as project ADRs (without a DAR), which you accept before approving the baseline's technical spec.
+- `decisions` is a reserved feature name.
+
+### Upgrading a project
+- Install the new binary (`go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`) and update the plugin like any Claude Code plugin; until both are on 0.8, a session start warns that their versions differ. Restart Claude Code.
+- Run `sdd init` in each project to add the new templates `.sdd/templates/adr.md` and `dar.md` (without them, the built-in ones are used).
+- Existing technical specs that define `### ADR-###` inline stay valid and keep their approvals; new specs reference project ADRs instead.
+
 ## v0.7.0 (2026-12-03)
 
 One entry point: everything is `/sdd …` in Claude Code. This release changes how Quipu is installed and used in Claude Code; read "Upgrading a project" below.

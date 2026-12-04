@@ -415,7 +415,11 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; color: var(--mute
         <div class="n">2</div>
         <div class="body">
           <h3>Acuerden el diseño</h3>
-          <p>La spec técnica registra la arquitectura, las decisiones (<code>ADR-001</code>), qué componente cubre cada requisito y los comandos de build, lint y pruebas que <code>sdd</code> ejecutará para verificar el código.</p>
+          <p>La spec técnica registra la arquitectura, qué componente cubre cada requisito y los comandos de build, lint y pruebas que <code>sdd</code> ejecutará para verificar el código. Las decisiones grandes (una base de datos, un framework, cómo inician sesión los usuarios) no se resuelven dentro de ella: son decisiones del proyecto en <code>specs/decisions/</code>. Con <code>/sdd decide</code> el agente propone criterios, opciones y puntajes; <strong>tú pones los pesos y eliges</strong>, y aceptas el <code>ADR-001</code> que resulta. La spec técnica lo lista en Decisions y no se puede aprobar mientras un ADR del que depende no esté aceptado.</p>
+          <div class="pair">
+            <div><span class="tag agent">trabaja el agente</span><div class="code"><button class="copy" type="button">Copiar</button><pre><span class="p">&gt; </span>/sdd decide ¿Dónde guardamos las tareas?</pre></div></div>
+            <div><span class="tag you">tu puerta</span><div class="code"><button class="copy" type="button">Copiar</button><pre><span class="p">&gt; </span>/sdd approve ADR-001</pre></div></div>
+          </div>
           <div class="pair">
             <div><span class="tag agent">trabaja el agente</span><div class="code"><button class="copy" type="button">Copiar</button><pre><span class="p">&gt; </span>/sdd tech &lt;f&gt;</pre></div></div>
             <div><span class="tag you">tu puerta</span><div class="code"><button class="copy" type="button">Copiar</button><pre><span class="p">&gt; </span>/sdd approve tech &lt;f&gt;</pre></div></div>
@@ -565,19 +569,21 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; color: var(--mute
       <div class="head">
         <div class="eyebrow">Dónde queda todo</div>
         <h2>Todo es un archivo en tu repositorio</h2>
-        <p class="prose">Las specs, los planes, el estado y el journal de auditoría se guardan en git junto con tu código, así que el historial viaja con el proyecto. Hasta que se integra, una feature vive en su rama <code>sdd/&lt;f&gt;</code>, en su worktree <code>.sdd/worktrees/&lt;f&gt;</code>: <code>sdd</code> hace commit allí de sus <code>specs/&lt;f&gt;/</code> y <code>.sdd/features/&lt;f&gt;/</code> en cada aprobación y al validar, y el merge los trae a tu rama. No hace commit de nada más que tengas en el stage. Los worktrees y los locks son locales y se ignoran con <code>.sdd/.gitignore</code>.</p>
+        <p class="prose">Las specs, los planes, el estado y el journal de auditoría se guardan en git junto con tu código, así que el historial viaja con el proyecto. Hasta que se integra, una feature vive en su rama <code>sdd/&lt;f&gt;</code>, en su worktree <code>.sdd/worktrees/&lt;f&gt;</code>: <code>sdd</code> hace commit allí de sus <code>specs/&lt;f&gt;/</code> y <code>.sdd/features/&lt;f&gt;/</code> en cada aprobación y al validar, y el merge los trae a tu rama. No hace commit de nada más que tengas en el stage. Las decisiones del proyecto son la excepción: las comparten todas las features, así que se quedan en tu checkout, y aceptar un ADR hace commit en tu rama. Los worktrees y los locks son locales y se ignoran con <code>.sdd/.gitignore</code>.</p>
         <p class="prose"><code>log.md</code> es una versión legible del journal: cada paso, quién lo ejecutó (tú o <code>agent:claude-code</code>), si lo escribiste como <code>/sdd</code> en el agente, y cuándo.</p>
       </div>
       <div class="tree"><span class="d">mi-proyecto/</span>
 ├─ sdd.yaml              <span class="d"># límites y ajustes</span>
 ├─ specs/
-│  └─ <span class="k">todo-cli/</span>
-│     ├─ functional.md   <span class="d"># qué</span>
-│     ├─ technical.md    <span class="d"># cómo</span>
-│     └─ plan.md         <span class="d"># tareas</span>
+│  ├─ <span class="k">todo-cli/</span>
+│  │  ├─ functional.md   <span class="d"># qué</span>
+│  │  ├─ technical.md    <span class="d"># cómo</span>
+│  │  └─ plan.md         <span class="d"># tareas</span>
+│  └─ decisions/         <span class="d"># ADR-001-….md, DAR-001-….md</span>
 ├─ .sdd/
 │  ├─ templates/  profiles/
 │  ├─ quick/             <span class="d"># Q1.json, journal</span>
+│  ├─ decisions/         <span class="d"># aprobaciones de ADR, journal</span>
 │  ├─ features/<span class="k">todo-cli/</span>
 │  │  ├─ state.json      <span class="d"># fase, aprobaciones</span>
 │  │  ├─ journal.jsonl   <span class="d"># auditoría</span>
@@ -598,9 +604,11 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; color: var(--mute
       <table>
         <thead><tr><th>Escribe en Claude Code</th><th>Quién actúa</th><th>Qué hace</th></tr></thead>
         <tbody>
-          <tr><td><code>/sdd status [&lt;f&gt;|Q1]</code> · <code>/sdd trace &lt;ID&gt;</code></td><td class="who"><span class="tag sdd">cualquiera</span></td><td>Dónde está cada feature y cada cambio rápido, y qué escribir después; sigue un ID desde la spec hasta los commits y las pruebas.</td></tr>
+          <tr><td><code>/sdd status [&lt;f&gt;|Q1]</code> · <code>/sdd trace &lt;ID&gt;</code></td><td class="who"><span class="tag sdd">cualquiera</span></td><td>Dónde está cada feature, cada cambio rápido y cada decisión pendiente, y qué escribir después; sigue un ID (también <code>ADR-001</code>) desde la spec hasta los commits y las pruebas.</td></tr>
           <tr><td><code>/sdd do …</code> · <code>/sdd quick …</code></td><td class="who"><span class="tag agent">agente</span></td><td>Elige el camino de una petición (cambio rápido, fix, enmienda, feature, errata); hace un cambio rápido.</td></tr>
           <tr><td><code>/sdd spec</code> · <code>/sdd tech</code> · <code>/sdd plan</code></td><td class="who"><span class="tag agent">agente</span></td><td>Redactan la spec funcional, la spec técnica y el plan.</td></tr>
+          <tr><td><code>/sdd decide …</code></td><td class="who"><span class="tag agent">agente</span></td><td>Analiza contigo una decisión (DAR: criterios con pesos, opciones, puntajes) y redacta su ADR; tú pones los pesos y eliges.</td></tr>
+          <tr><td><code>/sdd approve ADR-001</code></td><td class="who"><span class="tag you">tú</span></td><td>Acepta una decisión y hace commit en tu rama; desde ahí las specs técnicas pueden depender de ella.</td></tr>
           <tr><td><code>/sdd approve spec|tech|plan &lt;f&gt;</code></td><td class="who"><span class="tag you">tú</span></td><td>Congela una spec o el plan y hace commit de los registros de la feature en su rama.</td></tr>
           <tr><td><code>/sdd implement &lt;f&gt;</code></td><td class="who"><span class="tag agent">agente</span></td><td>Avanza por el grupo actual hasta dejarlo listo para revisión.</td></tr>
           <tr><td><code>/sdd expert-review G1</code></td><td class="who"><span class="tag agent">agente</span></td><td>Revisión experta opcional del grupo (criterios, perfil del lenguaje, reglas del proyecto); el reporte se commitea junto al grupo cuando lo apruebas.</td></tr>
@@ -629,6 +637,7 @@ footer { border-top: 1px solid var(--line); padding-top: 20px; color: var(--mute
       <div><h3>No sé en qué punto estoy</h3><p>Escribe <code>/sdd status &lt;f&gt;</code>. Muestra la fase, el estado de cada documento y exactamente qué escribir después.</p></div>
       <div><h3>Claude Code se cerró a mitad de una tarea</h3><p>No se pierde nada: el worktree conserva el trabajo y los checkpoints son commits. Escribe de nuevo <code>/sdd implement &lt;f&gt;</code> y el agente retoma la tarea. Si <code>/sdd status</code> muestra un paso interrumpido, escribe antes <code>/sdd resume &lt;f&gt;</code>.</p></div>
       <div><h3>Edité una spec después de aprobarla</h3><p>La aprobación ya no coincide. <code>sdd sync check</code> muestra qué quedó desactualizado; revisa el cambio y vuelve a aprobar.</p></div>
+      <div><h3>El agente se detuvo y propone <code>/sdd decide</code></h3><p>El diseño necesita una decisión que ningún ADR registra todavía, y esa elección es tuya. Ejecuta <code>/sdd decide</code> (o dile al agente lo que ya decidiste y redacta el ADR directamente), acéptalo con <code>/sdd approve ADR-…</code> y sigue con <code>/sdd tech &lt;f&gt;</code>.</p></div>
       <div><h3>El agente dice que no puede aprobar</h3><p>Es intencional. Escribe tú la aprobación: <code>/sdd approve …</code>.</p></div>
       <div><h3><code>/sdd approve</code> le llega al agente en vez de ejecutarse</h3><p>Falta el plugin o el binario, o están desactualizados. Comprueba <code>which sdd</code>, ejecuta <code>claude plugin install quipu@quipu-sdd --scope project</code> y reinicia Claude Code en la carpeta del proyecto.</p></div>
       <div><h3>Un grupo sigue fallando sus verificaciones</h3><p>Cuando se agotan los intentos de corrección, el grupo queda marcado como fallido y el agente se detiene. Revisa <code>/sdd status &lt;f&gt;</code> y envía indicaciones con <code>/sdd revise G1 …</code>.</p></div>

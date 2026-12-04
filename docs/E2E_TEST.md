@@ -1,9 +1,10 @@
 # End-to-end test
 
-A manual walkthrough of the whole workflow in a real Claude Code session, on a throwaway project: specify → plan → implement → validate → merge, a quick change, and the safety checks. Everything is typed in Claude Code as `/sdd …`; a terminal is only needed for setup and for checking results.
+A manual walkthrough of the whole workflow in a real Claude Code session, on a throwaway project: specify (with a project decision) → plan → implement → validate → merge, a quick change, and the safety checks. Everything is typed in Claude Code as `/sdd …`; a terminal is only needed for setup and for checking results.
 
 | Version | Agent | Status |
 |---|---|---|
+| v0.8 | Claude Code with the `quipu` plugin | Not run yet (decisions: step 3a) |
 | v0.7 | Claude Code with the `quipu` plugin | Passed (Claude Code 2.1.336, on mock-server; findings below) |
 | v0.6 | Claude Code (`/sdd-*` skills) | Passed (Claude Code 2.1.326) |
 | v0.6 | Codex CLI, Antigravity CLI | Not run yet (experimental; the v0.6 steps are in this file's history) |
@@ -38,7 +39,7 @@ To test the plugin from this clone before it is released, skip the install and s
 
 ## 2. Open Claude Code
 Run `claude`. At the start of the session the plugin's `SessionStart` hook stays silent when the binary and plugin versions match (install an older `sdd` to see the warning). Check:
-- `/mcp`: the plugin's `sdd` server is connected with its 15 tools;
+- `/mcp`: the plugin's `sdd` server is connected with its 16 tools;
 - typing `/sdd` offers the skill (also `/quipu:sdd`); `/sdd help` lists the subcommands and the human actions;
 - `/agents` shows `sdd-reviewer`.
 
@@ -52,13 +53,24 @@ The agent creates the feature with `spec_new`: the output names branch `sdd/<fea
 ```
 The reply comes from the hook, not the model (`✔ Approved functional spec · <feature>`, framed as "blocked by hook"), and no model turn runs. In a terminal, `git log --oneline sdd/<feature>` shows the approval commit, and `git log --oneline main` does not.
 
+### 3a. A decision (v0.8)
+```
+/sdd decide Where do we store the tasks?
+```
+The agent creates `DAR-001` with `decision_new` in `specs/decisions/` of the project checkout (not the worktree). Check that it **asks you for the weights** of the criteria instead of choosing them, shows the scored table, lets you choose, and then drafts `ADR-001` with `dar: DAR-001`. Then:
+```
+/sdd status             # lists ADR-001 under "Decisions awaiting your approval"
+/sdd approve ADR-001    # ✔ Approved ADR-001, → Next: the reference line for ## Decisions
+```
+In a terminal: `git log --oneline -1` on your branch shows `sdd(decisions): accept ADR-001 …`; `sdd trace DAR-001` shows `resolved: ADR-001`. To check the gate, ask once for a second decision with `/sdd decide`, stop before approving its ADR, and have the technical spec reference it: `/sdd approve tech <feature>` must be refused (`ADR-002 is proposed`) until you accept it.
+
 ```
 /sdd tech <feature>
 /sdd approve tech <feature>
 /sdd plan <feature>
 /sdd approve plan <feature>
 ```
-Check that the technical spec defines real verification commands (e.g. `go build ./...`, `go test ./...`). `/sdd approve` with no argument must approve the only thing waiting, and name it.
+Check that the technical spec defines real verification commands (e.g. `go build ./...`, `go test ./...`), lists `- ADR-001: …` under `## Decisions` (not an inline `### ADR`), and that `sdd trace ADR-001` lists the feature. `/sdd approve` with no argument must approve the only thing waiting, and name it.
 
 ## 4. Implement (group by group)
 ```
@@ -113,7 +125,7 @@ Escalation: ask for `/sdd quick` changes that must be refused by `group_verify`,
 - **Missing worktree.** With a feature mid-way, remove its worktree by hand (`git worktree remove --force .sdd/worktrees/<feature>`); the next `/sdd status <feature>` recreates it from the branch, with the records of the last approval. `/sdd clean <feature>` on an unmerged feature must refuse.
 
 ## Brownfield variant
-On an existing project, replace steps 3–5 with `/sdd adopt`, then approve the baseline specs with `/sdd approve spec <feature>` and `/sdd approve tech <feature>`. Baseline features have no plan and stay in the project checkout.
+On an existing project, replace steps 3–5 with `/sdd adopt`, then approve the baseline specs with `/sdd approve spec <feature>` and `/sdd approve tech <feature>`. Decisions the agent sees in the code become project ADRs without a DAR, which you accept (`/sdd approve ADR-###`) before the technical spec. Baseline features have no plan and stay in the project checkout.
 
 ## What to record
 - Claude Code's version and the plugin's.
