@@ -136,7 +136,8 @@ func template(l state.Layout, name string) (string, error) {
 
 // Approved is the result of Approve.
 type Approved struct {
-	ID string
+	ID    string
+	Title string
 	// Erratum: an accepted ADR approved again after a wording fix (or a
 	// deprecation).
 	Erratum bool
@@ -181,7 +182,7 @@ func Approve(ctx context.Context, e Env, id string) (Approved, error) {
 	case !approved && r.Status != decision.Proposed:
 		return out, fmt.Errorf("%s is %s: only a proposed ADR can be accepted; set its status back to proposed", id, r.Status)
 	}
-	out.Erratum = approved
+	out.Erratum, out.Title = approved, r.Title
 
 	// Accept in memory first, so the checks see the result.
 	content := r.Content

@@ -17,12 +17,14 @@ Agent work (the agent does it, guided by sdd):
   deep-review <feature>     check the code against each acceptance criterion
   change <feature> <what>   fix or change a merged feature
   adopt [area]              document existing code as baseline specs
+  decide <question>         analyze a decision with you (DAR) and draft its ADR
   status [<feature>|Q1]     where everything is, and what to type next
   trace <ID>                follow an ID from the spec to commits and tests
 
 Your actions (run by Quipu as you, never by the agent):
   approve spec|tech|plan <feature>   approve a spec or the plan
   approve G1 | F1 | Q1               approve a group, a fix record, a quick change (merges it)
+  approve ADR-001                    accept an architecture decision
   approve                            approve the only thing waiting
   revise G1|Q1 <what to change>      send it back; the agent continues
   review G1|Q1                       open the changes side by side in your editor

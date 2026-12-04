@@ -300,3 +300,37 @@ func TestPromptCommandIsTheFirstLine(t *testing.T) {
 		t.Fatalf("drop: %+v", r)
 	}
 }
+
+func TestPromptHookApprovesDecisions(t *testing.T) {
+	dir := t.TempDir()
+	mustRun(t, dir, ExitOK, "init")
+	mustRun(t, dir, ExitOK, "decision", "new", "adr", "Use SQLite")
+	path := filepath.Join(dir, "specs", "decisions", "ADR-001-use-sqlite.md")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filled := strings.NewReplacer("## Context\n", "## Context\n\nOne user.\n", "## Decision\n", "## Decision\n\nSQLite.\n",
+		"## Consequences\n", "## Consequences\n\nOne file.\n").Replace(string(b))
+	if err := os.WriteFile(path, []byte(filled), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, r := typePrompt(t, dir, "/sdd approve adr-002")
+	if r.Decision != "block" || !strings.Contains(r.Reason, "adr-002 is not waiting for your approval") {
+		t.Errorf("unknown ADR: %+v", r)
+	}
+	// Another approval waits too: /sdd approve alone asks which one.
+	mustRun(t, dir, ExitOK, "spec", "new", sddtest.Feature)
+	writeSpec(t, dir, "functional.md", sddtest.Functional)
+	_, r = typePrompt(t, dir, "/sdd approve")
+	if r.Decision != "block" || !strings.Contains(r.Reason, "several things are waiting for your approval (ADR-001; functional spec · user-signup)") {
+		t.Errorf("several waiting: %+v", r)
+	}
+	_, r = typePrompt(t, dir, "/sdd approve adr-001")
+	if r.Decision != "block" || !strings.HasPrefix(r.Reason, "✔ Approved ADR-001\n→ Next: technical specs can rely on it: `- ADR-001: Use SQLite`") ||
+		!strings.Contains(r.Reason, "accepted ADR-001") {
+		t.Errorf("approve ADR: %+v", r)
+	}
+	journal, _ := os.ReadFile(filepath.Join(dir, ".sdd", "decisions", "journal.jsonl"))
+	contains(t, string(journal), `"action":"decision.approve"`, `"via":"prompt"`)
+}

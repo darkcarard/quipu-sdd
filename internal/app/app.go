@@ -235,6 +235,13 @@ func (a *App) checkEach(arg string, check func(f *feature.Feature) (int, diag.Li
 
 // Lint runs the deterministic checks on the artifacts of one feature (arg) or all.
 func (a *App) Lint(arg string) (Report, error) {
+	if arg == feature.DecisionsName || decision.IsID(arg) {
+		r, err := a.withDecisions(Report{})
+		if err == nil && r.Decisions == 0 {
+			err = fmt.Errorf("no decisions yet in %s/", decision.RelDir)
+		}
+		return r, err
+	}
 	r, err := a.checkEach(arg, func(f *feature.Feature) (int, diag.List) {
 		var ds diag.List
 		n := 0
