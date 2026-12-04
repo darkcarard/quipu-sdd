@@ -30,10 +30,10 @@ func (a *App) decisionEnv(ctx context.Context) (decide.Env, error) {
 func (a *App) Decisions() (*decision.Set, error) { return decision.Load(a.Layout) }
 
 // NewDecision creates an ADR or a DAR from its template with the next ID.
-func (a *App) NewDecision(ctx context.Context, kind, title string, opts decide.NewOptions) (*decision.Record, error) {
+func (a *App) NewDecision(ctx context.Context, kind, title string, opts decide.NewOptions) (CreatedDecision, error) {
 	e, err := a.decisionEnv(ctx)
 	if err != nil {
-		return nil, err
+		return CreatedDecision{}, err
 	}
 	k := decision.Kind(strings.ToUpper(kind))
 	var r *decision.Record
@@ -41,7 +41,39 @@ func (a *App) NewDecision(ctx context.Context, kind, title string, opts decide.N
 		r, err = decide.New(e, k, title, opts)
 		return err
 	})
-	return r, err
+	if err != nil {
+		return CreatedDecision{}, err
+	}
+	out := CreatedDecision{Record: r}
+	if k == decision.ADR {
+		// Say why the number skipped ahead, so nobody wonders where the
+		// earlier ones went.
+		highest := ""
+		for _, id := range decide.InlineADRs(a.Layout) {
+			if id < r.ID && id > highest {
+				highest = id
+			}
+		}
+		if set, err := decision.Load(a.Layout); err == nil && highest != "" {
+			project := "" // the highest project ADR before this one
+			for _, o := range set.Records {
+				if o.Kind == decision.ADR && o.ID < r.ID && o.ID > project {
+					project = o.ID
+				}
+			}
+			if highest > project {
+				out.Skipped = highest
+			}
+		}
+	}
+	return out, nil
+}
+
+// CreatedDecision is a new decision record and, for an ADR numbered after
+// the ADRs older technical specs define inline, the highest of those.
+type CreatedDecision struct {
+	*decision.Record
+	Skipped string
 }
 
 // ApproveDecision accepts an ADR (human-only).
@@ -59,9 +91,12 @@ func (a *App) ApproveDecision(ctx context.Context, id string) (decide.Approved, 
 }
 
 // FormatDecisionCreated is the result of creating a decision.
-func FormatDecisionCreated(r *decision.Record) string {
+func FormatDecisionCreated(r CreatedDecision) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "created  %s (%s)\n", r.Rel, r.ID)
+	if r.Skipped != "" {
+		fmt.Fprintf(&b, "note: numbered after %s, the highest ADR an older technical spec defines inline, so an ID names one decision in the project\n", r.Skipped)
+	}
 	if r.Kind == decision.ADR {
 		fmt.Fprintf(&b, "\nNext: fill in Context, Decision and Consequences; the user accepts it with `/sdd approve %s`.\n", r.ID)
 	} else {

@@ -17,6 +17,7 @@ import (
 	"github.com/darkcarard/quipu-sdd/internal/feature"
 	"github.com/darkcarard/quipu-sdd/internal/journal"
 	"github.com/darkcarard/quipu-sdd/internal/markdown"
+	"github.com/darkcarard/quipu-sdd/internal/spec"
 	"github.com/darkcarard/quipu-sdd/internal/state"
 	"github.com/darkcarard/quipu-sdd/internal/templates"
 	"github.com/darkcarard/quipu-sdd/internal/workspace"
@@ -89,7 +90,7 @@ func New(e Env, kind decision.Kind, title string, opts NewOptions) (*decision.Re
 			return nil, fmt.Errorf("%s is %s: only an accepted ADR can be superseded", id, o.Status)
 		}
 	}
-	id := s.Next(kind)
+	id := s.Next(kind, InlineADRs(e.Layout)...)
 	slug, err := feature.Slugify(title)
 	if err != nil {
 		slug = strings.ToLower(string(kind))
@@ -318,4 +319,25 @@ func render(ds diag.List) string {
 		fmt.Fprintf(&b, "  %s\n", d)
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// InlineADRs returns the ADR IDs that technical specs written before v0.8
+// define inline (### ADR-###), in every feature. Project ADRs are numbered
+// after them, so an ID names a single decision in the project.
+func InlineADRs(l state.Layout) []string {
+	names, err := feature.List(l)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, n := range names {
+		b, err := os.ReadFile(filepath.Join(l.SpecDir(n), "technical.md"))
+		if err != nil {
+			continue
+		}
+		if t, _ := spec.ParseTechnical(b); t != nil {
+			out = append(out, t.IDs()...)
+		}
+	}
+	return out
 }

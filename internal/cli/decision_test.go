@@ -104,3 +104,16 @@ func TestDecisions(t *testing.T) {
 		t.Errorf("a reference is not an inline definition:\n%s", out)
 	}
 }
+
+func TestDecisionNumberedAfterInlineADRs(t *testing.T) {
+	dir := t.TempDir()
+	mustRun(t, dir, ExitOK, "init")
+	mustRun(t, dir, ExitOK, "spec", "new", sddtest.Feature)
+	writeSpec(t, dir, "functional.md", sddtest.Functional)
+	writeSpec(t, dir, "technical.md", sddtest.Technical) // defines ADR-001 inline
+	contains(t, mustRun(t, dir, ExitOK, "decision", "new", "adr", "Project-wide"),
+		"(ADR-002)", "note: numbered after ADR-001, the highest ADR an older technical spec defines inline")
+	if out := mustRun(t, dir, ExitOK, "decision", "new", "adr", "Another"); strings.Contains(out, "note:") {
+		t.Errorf("ADR-003 follows a project ADR: no note expected\n%s", out)
+	}
+}

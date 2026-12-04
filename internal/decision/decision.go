@@ -318,8 +318,15 @@ func (s *Set) Get(id string) (*Record, bool) {
 }
 
 // Next returns the next free ID of kind.
-func (s *Set) Next(kind Kind) string {
+// used are other IDs already taken (ADRs defined inline in older technical
+// specs), so a project ADR never shares an ID with one of them.
+func (s *Set) Next(kind Kind, used ...string) string {
 	n := 0
+	for _, id := range used {
+		if KindOf(id) == kind && number(id) > n {
+			n = number(id)
+		}
+	}
 	for _, r := range s.Records {
 		if r.Kind == kind && number(r.ID) > n {
 			n = number(r.ID)
