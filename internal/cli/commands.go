@@ -46,11 +46,11 @@ func (a *App) runStatus(_ context.Context, args []string) error {
 		return err
 	}
 	fmt.Fprint(a.Stdout, app.FormatOverview(list))
-	qs, err := p.QuickList()
+	tail, err := p.ProjectStatus()
 	if err != nil {
 		return err
 	}
-	fmt.Fprint(a.Stdout, app.FormatOpenQuick(qs))
+	fmt.Fprint(a.Stdout, tail)
 	return nil
 }
 
@@ -354,7 +354,7 @@ func (a *App) runSync(_ context.Context, args []string) error {
 	return nil
 }
 
-const traceUsage = `sdd trace [<feature>/]<ID> | <Q#>
+const traceUsage = `sdd trace [<feature>/]<ID> | <Q#> | <ADR-###|DAR-###>
        sdd trace --matrix <feature>`
 
 func (a *App) runTrace(_ context.Context, args []string) error {
@@ -387,11 +387,11 @@ func (a *App) runTrace(_ context.Context, args []string) error {
 		fmt.Fprint(a.Stdout, m)
 		return nil
 	}
-	entries, err := p.Trace(context.Background(), pos[0])
+	out, err := p.TraceAny(context.Background(), pos[0])
 	if err != nil {
 		return err
 	}
-	fmt.Fprint(a.Stdout, app.FormatTrace(entries))
+	fmt.Fprint(a.Stdout, out)
 	return nil
 }
 

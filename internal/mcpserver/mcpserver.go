@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/darkcarard/quipu-sdd/internal/app"
+	"github.com/darkcarard/quipu-sdd/internal/decide"
 	"github.com/darkcarard/quipu-sdd/internal/feature"
 	"github.com/darkcarard/quipu-sdd/internal/version"
 )
@@ -21,7 +22,7 @@ import (
 const Name = "sdd"
 
 // Tools lists the tool names, in registration order.
-var Tools = []string{"status", "guide", "spec_new", "plan_new", "fix_new", "amend_open", "quick_new", "lint", "sync_check", "trace", "task_next", "task_done", "group_verify", "review_context", "adopt_context"}
+var Tools = []string{"status", "guide", "spec_new", "plan_new", "fix_new", "amend_open", "quick_new", "decision_new", "lint", "sync_check", "trace", "task_next", "task_done", "group_verify", "review_context", "adopt_context"}
 
 // Run serves the project over stdin/stdout until ctx is cancelled or the client disconnects.
 func Run(ctx context.Context, a *app.App) error {
@@ -46,8 +47,8 @@ func New(a *app.App) *mcp.Server {
 			if err != nil {
 				return nil, nil, err
 			}
-			qs, err := a.QuickList()
-			return text(app.FormatOverview(list)+app.FormatOpenQuick(qs), err)
+			tail, err := a.ProjectStatus()
+			return text(app.FormatOverview(list)+tail, err)
 		}
 		if app.IsQuickID(in.Feature) {
 			c, err := a.Quick(in.Feature)
@@ -123,6 +124,17 @@ func New(a *app.App) *mcp.Server {
 	})
 
 	mcp.AddTool(s, &mcp.Tool{
+		Name:        "decision_new",
+		Description: "Create a project decision from its template with the next ID: a DAR (the analysis) or an ADR (the decision, accepted by the user). See guide decide.",
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in decisionNewArgs) (*mcp.CallToolResult, any, error) {
+		r, err := as(a, req).NewDecision(ctx, in.Kind, in.Title, decide.NewOptions{DAR: in.DAR, Supersedes: in.Supersedes})
+		if err != nil {
+			return nil, nil, err
+		}
+		return text(app.FormatDecisionCreated(r), nil)
+	})
+
+	mcp.AddTool(s, &mcp.Tool{
 		Name:        "lint",
 		Description: "Check a feature's specs and plan (or all features). Errors block approval: run after every edit.",
 		Annotations: readOnly,
@@ -142,7 +154,7 @@ func New(a *app.App) *mcp.Server {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "trace",
-		Description: "Follow an ID (FR-001, AC-002, T1.2, optionally feature/ID; or a quick change Q3) through specs, plan, commits and tests. With matrix=true, id is a feature.",
+		Description: "Follow an ID (FR-001, AC-002, T1.2, optionally feature/ID; a quick change Q3; a decision ADR-001/DAR-001) through specs, plan, commits and tests. With matrix=true, id is a feature.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in traceArgs) (*mcp.CallToolResult, any, error) {
 		if in.Matrix {
@@ -151,8 +163,7 @@ func New(a *app.App) *mcp.Server {
 		if app.IsQuickID(in.ID) {
 			return text(a.TraceQuick(ctx, in.ID))
 		}
-		entries, err := a.Trace(ctx, in.ID)
-		return text(app.FormatTrace(entries), err)
+		return text(a.TraceAny(ctx, in.ID))
 	})
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "task_next",
@@ -224,8 +235,15 @@ type quickNewArgs struct {
 	Title string `json:"title" jsonschema:"one line: what the change does"`
 }
 
+type decisionNewArgs struct {
+	Kind       string   `json:"kind" jsonschema:"adr or dar"`
+	Title      string   `json:"title" jsonschema:"one line: the decision (adr) or the question (dar)"`
+	DAR        string   `json:"dar,omitempty" jsonschema:"adr: the DAR it resolves"`
+	Supersedes []string `json:"supersedes,omitempty" jsonschema:"adr: accepted ADRs it replaces"`
+}
+
 type featureArg struct {
-	Feature string `json:"feature,omitempty" jsonschema:"feature name or title; omit for all"`
+	Feature string `json:"feature,omitempty" jsonschema:"feature name or title; decisions for ADRs/DARs; omit for all"`
 }
 
 type requiredFeatureArg struct {

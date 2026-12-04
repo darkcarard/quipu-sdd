@@ -277,7 +277,7 @@ var artifactWords = map[string]workflow.Artifact{
 // Without a target it approves the only thing waiting for approval.
 func planApprove(p *app.App, pos, flags []string) (promptPlan, error) {
 	if len(pos) > 2 {
-		return promptPlan{}, errors.New("usage: /sdd approve [spec|tech|plan <feature> | <group> [<feature>] | <feature>]")
+		return promptPlan{}, errors.New("usage: /sdd approve [spec|tech|plan <feature> | <group> [<feature>] | <feature> | <Q#> | <ADR-###>]")
 	}
 	var only string // a feature named by the user
 	var match func(approval) bool
@@ -292,6 +292,9 @@ func planApprove(p *app.App, pos, flags []string) (promptPlan, error) {
 	case app.IsQuickID(pos[0]) && len(pos) == 1:
 		id := strings.ToUpper(pos[0])
 		match = func(w approval) bool { return w.what == "quick change "+id }
+	case app.IsDecisionID(strings.ToUpper(pos[0])) && len(pos) == 1:
+		id := strings.ToUpper(pos[0])
+		match = func(w approval) bool { return w.feature == "" && w.what == id }
 	case app.IsGroupID(pos[0]):
 		id := strings.ToUpper(pos[0])
 		match = func(w approval) bool { return w.group == id || w.what == "fix "+id }
@@ -301,7 +304,7 @@ func planApprove(p *app.App, pos, flags []string) (promptPlan, error) {
 	case len(pos) == 1:
 		only = pos[0]
 	default:
-		return promptPlan{}, errors.New("usage: /sdd approve [spec|tech|plan <feature> | <group> [<feature>] | <feature>]")
+		return promptPlan{}, errors.New("usage: /sdd approve [spec|tech|plan <feature> | <group> [<feature>] | <feature> | <Q#> | <ADR-###>]")
 	}
 	waiting, err := waitingApprovals(p, only)
 	if err != nil {
@@ -381,6 +384,11 @@ func waitingApprovals(p *app.App, only string) ([]approval, error) {
 	}
 	var out []approval
 	if only == "" {
+		if set, err := p.Decisions(); err == nil {
+			for _, r := range set.Pending() {
+				out = append(out, approval{what: r.ID, argv: []string{"approve", r.ID}})
+			}
+		}
 		qs, _ := p.QuickList()
 		for _, c := range qs {
 			if c.Phase == quick.AwaitingReview {
