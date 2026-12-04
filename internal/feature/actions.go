@@ -306,6 +306,7 @@ func (f *Feature) Approve(a workflow.Artifact, who Identity, now time.Time) (dia
 	ds := f.Lint(a)
 	if a == workflow.Technical {
 		ds = append(ds, spec.CheckTechnical(f.Functional, f.Technical, f.otherFeatures()...).InFile(file.Rel)...)
+		ds = append(ds, f.decisionGate().InFile(file.Rel)...)
 	}
 	if ds.HasErrors() {
 		n, _ := ds.Count()

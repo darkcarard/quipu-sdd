@@ -16,6 +16,7 @@ import (
 
 	"github.com/darkcarard/quipu-sdd/internal/adopt"
 	"github.com/darkcarard/quipu-sdd/internal/config"
+	"github.com/darkcarard/quipu-sdd/internal/decision"
 	"github.com/darkcarard/quipu-sdd/internal/diag"
 	"github.com/darkcarard/quipu-sdd/internal/feature"
 	"github.com/darkcarard/quipu-sdd/internal/implement"
@@ -183,7 +184,9 @@ type Diagnostic struct {
 
 // Report is the outcome of lint or sync checks.
 type Report struct {
-	Features    int          `json:"features"`
+	Features int `json:"features"`
+	// Decisions is the number of project decisions checked (all features only).
+	Decisions   int          `json:"decisions,omitempty"`
 	Files       int          `json:"files,omitempty"`
 	Errors      int          `json:"errors"`
 	Warnings    int          `json:"warnings"`
@@ -232,7 +235,7 @@ func (a *App) checkEach(arg string, check func(f *feature.Feature) (int, diag.Li
 
 // Lint runs the deterministic checks on the artifacts of one feature (arg) or all.
 func (a *App) Lint(arg string) (Report, error) {
-	return a.checkEach(arg, func(f *feature.Feature) (int, diag.List) {
+	r, err := a.checkEach(arg, func(f *feature.Feature) (int, diag.List) {
 		var ds diag.List
 		n := 0
 		for _, art := range workflow.Artifacts() {
@@ -249,6 +252,25 @@ func (a *App) Lint(arg string) (Report, error) {
 		}
 		return n, ds
 	})
+	if err != nil || arg != "" {
+		return r, err
+	}
+	return a.withDecisions(r)
+}
+
+// withDecisions adds the checks of the project's decisions to a report on
+// every feature: they belong to no feature.
+func (a *App) withDecisions(r Report) (Report, error) {
+	set, err := decision.Load(a.Layout)
+	if err != nil {
+		return r, err
+	}
+	if len(set.Records) == 0 && len(set.Stray) == 0 && len(set.State.Approvals) == 0 {
+		return r, nil
+	}
+	out := newReport(r.Features, r.Files+len(set.Records), append(r.List(), set.Check()...))
+	out.Decisions = len(set.Records)
+	return out, nil
 }
 
 // Sync runs the spec↔spec, spec↔plan and (once implementation has started)
@@ -262,6 +284,9 @@ func (a *App) Sync(ctx context.Context, arg string) (Report, error) {
 		}
 		return 0, append(f.Sync(), ds...)
 	})
+	if err == nil && arg == "" {
+		r, err = a.withDecisions(r)
+	}
 	return r, errors.Join(err, codeErr)
 }
 

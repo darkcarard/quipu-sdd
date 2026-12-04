@@ -48,6 +48,8 @@ func TestDecisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	contains(t, mustRun(t, dir, ExitError, "decision", "list"), "dar: DAR-002 does not exist", "1 error(s)")
+	contains(t, mustRun(t, dir, ExitError, "sync", "check"), "specs/decisions/ADR-001-go-sqlite-htmx.md: error: dar: DAR-002 does not exist")
+	contains(t, mustRun(t, dir, ExitError, "spec", "lint"), "dar: DAR-002 does not exist")
 	contains(t, mustRun(t, dir, ExitError, "approve", "ADR-001"), "approval blocked by errors", "DAR-002 does not exist")
 	if err := os.WriteFile(path, b, 0o644); err != nil {
 		t.Fatal(err)

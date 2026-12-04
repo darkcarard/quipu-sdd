@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/darkcarard/quipu-sdd/internal/config"
+	"github.com/darkcarard/quipu-sdd/internal/decision"
 	"github.com/darkcarard/quipu-sdd/internal/diag"
 	"github.com/darkcarard/quipu-sdd/internal/journal"
 	"github.com/darkcarard/quipu-sdd/internal/plan"
@@ -275,6 +276,7 @@ func (f *Feature) Lint(a workflow.Artifact) diag.List {
 			_, err := os.Stat(filepath.Join(f.Layout.ProfilesDir(), lang+".md"))
 			return err == nil
 		}
+		opts.Decisions = f.ProjectDecisions()
 		more = spec.LintTechnical(f.Technical, opts)
 	case workflow.Plan:
 		more = plan.Validate(f.Plan, plan.Options{Feature: f.Name, MaxFilesPerTask: f.Config.Limits.MaxFilesPerTask})
@@ -345,6 +347,7 @@ func (f *Feature) Sync() diag.List {
 		}
 	}
 	ds = append(ds, f.checkCrossRefs()...)
+	ds = append(ds, f.checkDecisions()...)
 	for _, a := range workflow.Artifacts() {
 		file := f.Files[a]
 		switch f.Statuses[a] {
@@ -353,6 +356,77 @@ func (f *Feature) Sync() diag.List {
 		case workflow.StatusStale:
 			ds = append(ds, errAt(file.Rel, fmt.Sprintf("%s is stale: %s changed after it was approved; reconcile it and run `%s`",
 				FileName(a), f.changedSources(a), ApproveCommand(f.Name, a))))
+		}
+	}
+	return ds
+}
+
+// ProjectDecisions returns the project's ADRs (specs/decisions/ in the
+// project checkout) as lint sees them. A directory that cannot be read gives
+// an empty map: every reference is then reported as unknown.
+func (f *Feature) ProjectDecisions() map[string]spec.ProjectDecision {
+	out := map[string]spec.ProjectDecision{}
+	set, err := decision.Load(f.Layout)
+	if err != nil {
+		return out
+	}
+	for _, r := range set.Records {
+		if r.Kind != decision.ADR {
+			continue
+		}
+		_, approved := set.State.Approvals[r.ID]
+		out[r.ID] = spec.ProjectDecision{Status: r.Status, SupersededBy: r.SupersededBy, Approved: approved}
+	}
+	return out
+}
+
+// checkDecisions reports the project ADRs an approved technical spec relies on
+// that were superseded or deprecated since: its design should follow.
+func (f *Feature) checkDecisions() diag.List {
+	if f.Technical == nil {
+		return nil
+	}
+	refs := f.Technical.ProjectADRs()
+	if len(refs) == 0 {
+		return nil
+	}
+	var ds diag.List
+	file := f.Files[workflow.Technical].Rel
+	decisions := f.ProjectDecisions()
+	for _, r := range refs {
+		pd, ok := decisions[r.ID]
+		switch {
+		case !ok:
+			ds = append(ds, diag.Diagnostic{Severity: diag.Error, File: file, Line: r.Line,
+				Message: fmt.Sprintf("%s is not a project decision (specs/decisions/)", r.ID)})
+		case pd.Status == decision.Superseded || pd.Status == decision.Deprecated:
+			msg := fmt.Sprintf("%s is %s", r.ID, pd.Status)
+			if pd.SupersededBy != "" {
+				msg += " by " + pd.SupersededBy
+			}
+			ds = append(ds, diag.Diagnostic{Severity: diag.Warning, File: file, Line: r.Line,
+				Message: msg + ": review whether this design still holds and update the reference"})
+		}
+	}
+	return ds
+}
+
+// decisionGate blocks the approval of a technical spec while an ADR it
+// references is not accepted by a person.
+func (f *Feature) decisionGate() diag.List {
+	var ds diag.List
+	decisions := f.ProjectDecisions()
+	for _, r := range f.Technical.ProjectADRs() {
+		pd, ok := decisions[r.ID]
+		if !ok {
+			continue // reported by lint
+		}
+		if pd.Status != decision.Accepted || !pd.Approved {
+			status := pd.Status
+			if pd.Status == decision.Accepted {
+				status = "marked accepted but was never approved"
+			}
+			ds.Errorf(r.Line, "%s is %s: a technical spec is approved only when every ADR it references is accepted (`/sdd approve %s`)", r.ID, status, r.ID)
 		}
 	}
 	return ds
