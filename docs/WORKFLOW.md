@@ -312,9 +312,9 @@ Architecture decisions belong to the project, not to one feature: a store, a fra
 | `sdd trace ADR-###\|DAR-###` | anyone | Status and approval, the analysis or the ADR it resolved into, supersession, and the features that reference it |
 
 **The interview.** `/sdd decide` works like a spec interview, but the choices are yours:
-1. You and the agent agree on the question.
+1. The agent studies the code and the specs involved, and you agree on the question.
 2. The agent proposes criteria; you confirm them and **set the weights**.
-3. The agent proposes alternatives; you may add one.
+3. The agent proposes alternatives; you may add one. Only then does it write the DAR.
 4. The agent scores each alternative against each criterion, with a reason; you may correct any score.
 5. The agent recommends one; **you choose**, possibly another.
 6. The agent drafts the ADR (with `dar:` pointing at the analysis) and asks you to accept it.
