@@ -133,7 +133,7 @@ dar: "DAR-001"            # the analysis, if any
 **DAR** (`DAR-###-<slug>.md`): frontmatter `id`, `title`, `date`, `adr` (set by sdd when the ADR is accepted); sections Question, Criteria (a table with weights adding up to 100%), Alternatives, Evaluation (a table: each alternative scored 1–5 per criterion, with the weighted total) and Recommendation.
 
 Rules:
-- The file name matches `id`; IDs are sequential and never reused. **[lint]**
+- The file name matches `id`; IDs are sequential and never reused. A new ADR's number also skips the ADRs that older technical specs define inline. **[lint]**
 - Every section is present **[lint]**; an empty section is a warning **[lint, warning]**, and an ADR with an empty section cannot be accepted **[approval]**.
 - `dar`, `supersedes` and `superseded_by` name existing decisions of the right kind. **[lint]**
 - `status: accepted` is valid only through `/sdd approve ADR-###`; an accepted ADR edited afterwards is reported until it is accepted again as an erratum. **[lint]**

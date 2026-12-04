@@ -326,7 +326,7 @@ When you already decided and only want it recorded, the agent skips the DAR and 
 - Accepting an ADR refuses empty sections and broken links (`dar`, `supersedes`). It marks the ADRs it supersedes as `superseded` (with `superseded_by`) and fills in the DAR's `adr:`. Approvals are recorded in `.sdd/decisions/state.json` (with the hash of each ADR) and `.sdd/decisions/journal.jsonl`; a `status: accepted` written by hand, with no approval, is reported as an error.
 - An accepted ADR is not edited: a change of mind is a new ADR that `supersedes` it. A wording fix is allowed: lint reports the edit, and accepting it again records an erratum. `sync check` warns when an ADR a feature references is superseded or deprecated after the feature was approved.
 - `sdd spec lint` and `sdd sync check` without a feature check the decisions too; `sdd status` lists the ADRs awaiting your approval, and `/sdd approve` alone includes them.
-- Technical specs written before v0.8 may still define `### ADR-###` inline: those stay valid as decisions local to that feature, and `sdd trace` shows them along with a project ADR of the same ID.
+- Technical specs written before v0.8 may still define `### ADR-###` inline: those stay valid as decisions local to that feature. New project ADRs are numbered after the highest inline ADR of any feature, so an ID never names two decisions; `sdd trace` shows both when an older project shares one anyway.
 
 ## Quick Changes
 

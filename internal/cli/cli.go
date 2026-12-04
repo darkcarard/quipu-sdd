@@ -297,7 +297,11 @@ func (a *App) runInit(_ context.Context, args []string) error {
 	}
 
 	if len(chosen) == 0 {
-		fmt.Fprintln(a.Stdout, "\nSDD initialized. Next: sdd init --agent claude|codex|antigravity|generic, or sdd spec new <feature>")
+		next := "sdd init --agent claude|codex|antigravity|generic, or sdd spec new <feature>"
+		if _, err := os.Stat(filepath.Join(a.Dir, ".claude", "settings.json")); err == nil {
+			next = "type /sdd help in Claude Code (sdd init --agent claude --check shows what its setup still needs)"
+		}
+		fmt.Fprintln(a.Stdout, "\nSDD initialized. Next: "+next)
 	}
 	for _, n := range chosen {
 		fmt.Fprintln(a.Stdout, "\n"+agentReady[n])

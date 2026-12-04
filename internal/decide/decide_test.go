@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/darkcarard/quipu-sdd/internal/decision"
 	"github.com/darkcarard/quipu-sdd/internal/diag"
 	"github.com/darkcarard/quipu-sdd/internal/feature"
+	"github.com/darkcarard/quipu-sdd/internal/sddtest"
 	"github.com/darkcarard/quipu-sdd/internal/state"
 	"github.com/darkcarard/quipu-sdd/internal/workspace"
 )
@@ -282,5 +284,37 @@ func TestDecisionsAreNotAFeature(t *testing.T) {
 	}
 	if err := feature.ValidName("decisions"); err == nil {
 		t.Error("decisions must be a reserved feature name")
+	}
+}
+
+func TestNewNumbersAfterInlineADRs(t *testing.T) {
+	l := state.Layout{Root: t.TempDir()}
+	dir := l.SpecDir(sddtest.Feature)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The fixture defines ADR-001 inline; a second inline one is ADR-007.
+	tech := strings.Replace(sddtest.Technical, "## Risks", "### ADR-007: Later choice\n- **Context:** c.\n- **Decision:** d.\n- **Consequences:** e.\n\n## Risks", 1)
+	for name, body := range map[string]string{"functional.md": sddtest.Functional, "technical.md": tech} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := InlineADRs(l); !slices.Contains(got, "ADR-001") || !slices.Contains(got, "ADR-007") {
+		t.Fatalf("inline ADRs = %v", got)
+	}
+	adr, err := New(Env{Layout: l, Who: agent, Now: now}, decision.ADR, "Project-wide", NewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if adr.ID != "ADR-008" {
+		t.Errorf("a project ADR must not reuse an inline ID: got %s, want ADR-008", adr.ID)
+	}
+	dar, err := New(Env{Layout: l, Who: agent, Now: now}, decision.DAR, "Question", NewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dar.ID != "DAR-001" {
+		t.Errorf("DARs are numbered on their own: got %s", dar.ID)
 	}
 }

@@ -18,11 +18,12 @@ Decisions: architecture decisions are project records that you accept, and techn
 ### Changed
 - The technical spec template's `## Decisions` holds references instead of `### ADR-###` definitions. `/sdd adopt` records the decisions it sees in the code as project ADRs (without a DAR), which you accept before approving the baseline's technical spec.
 - `decisions` is a reserved feature name.
+- `sdd init` in a project already set up for Claude Code suggests `/sdd help` instead of setting up an agent again.
 
 ### Upgrading a project
-- Install the new binary (`go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`) and update the plugin like any Claude Code plugin; until both are on 0.8, a session start warns that their versions differ. Restart Claude Code.
+- Install the new binary (`go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`) and update the plugin (`claude plugin update quipu@quipu-sdd`); until both are on 0.8, a session start warns that their versions differ. Restart Claude Code.
 - Run `sdd init` in each project to add the new templates `.sdd/templates/adr.md` and `dar.md` (without them, the built-in ones are used).
-- Existing technical specs that define `### ADR-###` inline stay valid and keep their approvals; new specs reference project ADRs instead.
+- Existing technical specs that define `### ADR-###` inline stay valid and keep their approvals; new specs reference project ADRs instead. Project ADRs are numbered after the highest inline ADR of any feature, so an ID never names two decisions.
 
 ## v0.7.0 (2026-12-03)
 

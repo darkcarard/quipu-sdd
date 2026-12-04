@@ -114,6 +114,8 @@ func TestInitAgentClaude(t *testing.T) {
 		t.Fatal(e)
 	}
 	contains(t, out, "created  .claude/settings.json", "claude plugin install quipu@quipu-sdd --scope project", "/sdd spec <feature")
+	// A later plain `sdd init` (new templates after an upgrade) does not suggest setting up an agent again.
+	contains(t, mustRun(t, dir, ExitOK, "init"), "Next: type /sdd help in Claude Code")
 	for _, f := range []string{".mcp.json", ".claude/skills", ".claude/agents"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
 			t.Errorf("%s comes with the plugin now; init must not create it", f)
