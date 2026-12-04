@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/darkcarard/quipu-sdd/internal/app"
-	"github.com/darkcarard/quipu-sdd/internal/decision"
+	"github.com/darkcarard/quipu-sdd/internal/decide"
 )
 
 const decisionUsage = `sdd decision new adr|dar "<title>" [--dar DAR-###] [--supersedes ADR-###[,ADR-###]] | list`
@@ -30,7 +30,7 @@ func (a *App) runDecision(ctx context.Context, args []string) error {
 	}
 	switch {
 	case args[0] == "new" && len(pos) >= 2 && (strings.EqualFold(pos[0], "adr") || strings.EqualFold(pos[0], "dar")):
-		opts := decision.NewOptions{DAR: strings.TrimSpace(*dar)}
+		opts := decide.NewOptions{DAR: strings.TrimSpace(*dar)}
 		for _, id := range strings.Split(*supersedes, ",") {
 			if id = strings.TrimSpace(id); id != "" {
 				opts.Supersedes = append(opts.Supersedes, id)

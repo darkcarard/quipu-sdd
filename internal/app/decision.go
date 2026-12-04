@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/darkcarard/quipu-sdd/internal/decide"
 	"github.com/darkcarard/quipu-sdd/internal/decision"
 	"github.com/darkcarard/quipu-sdd/internal/diag"
 )
@@ -15,19 +16,19 @@ const decisionsLock = "decisions"
 // IsDecisionID reports whether arg names a decision (ADR-012, DAR-003).
 func IsDecisionID(arg string) bool { return decision.IsID(arg) }
 
-func (a *App) decisionEnv(ctx context.Context) (decision.Env, error) {
+func (a *App) decisionEnv(ctx context.Context) (decide.Env, error) {
 	who, err := a.identity(ctx)
 	if err != nil {
-		return decision.Env{}, err
+		return decide.Env{}, err
 	}
-	return decision.Env{Layout: a.Layout, Who: who, Now: a.now()}, nil
+	return decide.Env{Layout: a.Layout, Who: who, Now: a.now()}, nil
 }
 
 // Decisions loads the project's decisions.
 func (a *App) Decisions() (*decision.Set, error) { return decision.Load(a.Layout) }
 
 // NewDecision creates an ADR or a DAR from its template with the next ID.
-func (a *App) NewDecision(ctx context.Context, kind, title string, opts decision.NewOptions) (*decision.Record, error) {
+func (a *App) NewDecision(ctx context.Context, kind, title string, opts decide.NewOptions) (*decision.Record, error) {
 	e, err := a.decisionEnv(ctx)
 	if err != nil {
 		return nil, err
@@ -35,21 +36,21 @@ func (a *App) NewDecision(ctx context.Context, kind, title string, opts decision
 	k := decision.Kind(strings.ToUpper(kind))
 	var r *decision.Record
 	err = a.withLock(decisionsLock, func() error {
-		r, err = decision.New(e, k, title, opts)
+		r, err = decide.New(e, k, title, opts)
 		return err
 	})
 	return r, err
 }
 
 // ApproveDecision accepts an ADR (human-only).
-func (a *App) ApproveDecision(ctx context.Context, id string) (decision.Approved, error) {
+func (a *App) ApproveDecision(ctx context.Context, id string) (decide.Approved, error) {
 	e, err := a.decisionEnv(ctx)
 	if err != nil {
-		return decision.Approved{}, err
+		return decide.Approved{}, err
 	}
-	var r decision.Approved
+	var r decide.Approved
 	err = a.withLock(decisionsLock, func() error {
-		r, err = decision.Approve(ctx, e, id)
+		r, err = decide.Approve(ctx, e, id)
 		return err
 	})
 	return r, err
@@ -106,7 +107,7 @@ func FormatDecisions(s *decision.Set) string {
 }
 
 // FormatDecisionApproved is the result of accepting an ADR.
-func FormatDecisionApproved(r decision.Approved) string {
+func FormatDecisionApproved(r decide.Approved) string {
 	var b strings.Builder
 	if r.Erratum {
 		fmt.Fprintf(&b, "approved %s again (erratum)\n", r.ID)
