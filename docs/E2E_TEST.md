@@ -4,7 +4,7 @@ A manual walkthrough of the whole workflow in a real Claude Code session, on a t
 
 | Version | Agent | Status |
 |---|---|---|
-| v0.8 | Claude Code with the `quipu` plugin | Not run yet (decisions: step 3a) |
+| v0.8 | Claude Code with the `quipu` plugin | Passed for decisions (step 3a, on mock-server; the gate's refusal is covered by tests; findings below) |
 | v0.7 | Claude Code with the `quipu` plugin | Passed (Claude Code 2.1.336, on mock-server; findings below) |
 | v0.6 | Claude Code (`/sdd-*` skills) | Passed (Claude Code 2.1.326) |
 | v0.6 | Codex CLI, Antigravity CLI | Not run yet (experimental; the v0.6 steps are in this file's history) |
@@ -133,6 +133,14 @@ On an existing project, replace steps 3–5 with `/sdd adopt`, then approve the 
 - Every `/sdd` human action: did the hook answer (✔/✘), and did the hand-back continue the work?
 - Where the agent got confused, and which sdd messages were ambiguous.
 - Approximate token usage.
+
+## v0.8 run (2026-12-04)
+Decisions on mock-server (9 validated features whose technical specs define ADR-001…ADR-011 inline). `/sdd decide` on a question the agent first found already decided by inline ADRs: it showed them and stopped. On a real open question (MongoDB guards): the agent studied the code, reframed the question, proposed criteria and alternatives together and **asked for the weights**; it wrote DAR-001 only then, scored 1–5 with reasons, recommended B on a tie and waited for the choice; ADR-012 drafted with `dar: DAR-001`. `/sdd status` listed it, `/sdd approve ADR-012` committed `sdd(decisions): accept ADR-012 …` on `main` and filled the DAR's `adr:`; `trace DAR-001` and `trace ADR-012` showed the chain. Applying it as amendment A1 of mongo-storage referenced `- ADR-012` under `## Decisions` and `approve tech` passed. Asked to record a decision ADR-012 already covered, the agent pointed to it and proposed no new ADR. Fixes made:
+- A project ADR took ID ADR-001 while features define ADR-001…ADR-011 inline: project ADRs are now numbered after the highest inline one, and `decision_new` says why when it skips.
+- The decide guide had the DAR written before criteria and alternatives were agreed; it now comes after them, as the agent did.
+- A plain `sdd init` in a project set up for Claude Code suggested `--agent` again; it suggests `/sdd help`.
+
+Left for a patch: the approval reply shows `phase: validated` while an amendment is open (say the amendment).
 
 ## v0.7 run (2026-12-03)
 Brownfield project upgraded from v0.6, one new feature (5 groups, 20 tasks) from `/sdd spec` to `/sdd merge`, three quick changes (one merged, two refused by the escalation checks), the safety checks of step 7 except interruption and missing worktree (covered by tests). Fixed before v0.7.0:
