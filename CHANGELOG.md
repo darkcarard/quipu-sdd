@@ -4,7 +4,7 @@ All notable changes to Quipu (`sdd`). Versions follow [semantic versioning](http
 
 To update: `go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest`, then follow the release's "Upgrading a project" notes.
 
-## v0.8.0 (2026-12-11)
+## v0.8.0 (2026-12-04)
 
 Decisions: architecture decisions are project records that you accept, and technical specs rely on them.
 
