@@ -35,6 +35,8 @@ var reservedNames = []string{
 	"lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
 	// Subcommands that take a feature argument in the same position.
 	"new", "lint", "approve", "chat", "check", "help",
+	// specs/decisions/ holds the project's ADRs and DARs.
+	DecisionsName,
 }
 
 // ValidName checks that name is a valid feature name (see the rules above).

@@ -202,13 +202,16 @@ func (a *App) runReview(ctx context.Context, args []string) error {
 
 func (a *App) runApproveGroup(ctx context.Context, args []string) error {
 	fs := a.newFlagSet("approve")
-	arg, err := a.optionalTarget(fs, args, "sdd approve [<group> | <feature> | <Q#>]")
+	arg, err := a.optionalTarget(fs, args, "sdd approve [<group> | <feature> | <Q#> | <ADR-###>]")
 	if err != nil {
 		return err
 	}
 	p, err := a.open()
 	if err != nil {
 		return err
+	}
+	if app.IsDecisionID(arg) {
+		return a.approveDecision(ctx, p, arg)
 	}
 	if app.IsQuickID(arg) {
 		r, err := p.QuickApprove(ctx, arg)
