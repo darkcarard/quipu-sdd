@@ -58,10 +58,12 @@ Every FR/NFR must appear in Requirement Traceability, and every AC in Testing St
 
 ## Decisions
 
-### ADR-001: <decision title>
-- **Context:** <forces at play>
-- **Decision:** <what was decided>
-- **Consequences:** <trade-offs accepted>
+<!--
+The project decisions this design relies on (specs/decisions/), one per line:
+- ADR-001: <title>
+Record a missing one with /sdd decide. The spec is approved only when every
+ADR listed here is accepted. Write "None." if it relies on none.
+-->
 
 ## Risks
 

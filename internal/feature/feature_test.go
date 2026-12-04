@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/darkcarard/quipu-sdd/internal/config"
+	"github.com/darkcarard/quipu-sdd/internal/decision"
 	"github.com/darkcarard/quipu-sdd/internal/journal"
 	"github.com/darkcarard/quipu-sdd/internal/sddtest"
 	"github.com/darkcarard/quipu-sdd/internal/state"
@@ -349,5 +350,82 @@ func TestCrossFeatureReferences(t *testing.T) {
 	}
 	if !strings.Contains(lint, "mock-domain AC-007 reads as a reference to feature mock-domain") || strings.Contains(lint, "AC-007 is referenced but not defined") {
 		t.Errorf("lint:\n%s", lint)
+	}
+}
+
+// writeADR writes a project ADR, recorded as accepted by a person when approved.
+func writeADR(t *testing.T, l state.Layout, id, status, supersededBy string, approved bool) {
+	t.Helper()
+	content := fmt.Sprintf("---\nid: %s\ntitle: T\nstatus: %s\nsuperseded_by: %q\n---\n## Context\nx\n## Decision\nx\n## Consequences\nx\n", id, status, supersededBy)
+	p := filepath.Join(decision.Dir(l), id+"-t.md")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	set, err := decision.Load(l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if approved {
+		set.State.Approvals[id] = decision.Approval{Hash: workflow.Hash([]byte(content)), By: who.String(), At: now}
+	} else {
+		delete(set.State.Approvals, id)
+	}
+	if err := set.SaveState(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestProjectDecisions(t *testing.T) {
+	l := setup(t)
+	write(t, l, workflow.Functional, sddtest.Functional)
+	approve(t, l, workflow.Functional)
+	tech := strings.Replace(sddtest.Technical, `### ADR-001: Store bcrypt hashes
+- **Context:** passwords must not be stored in clear.
+- **Decision:** bcrypt with cost 12.
+- **Consequences:** slower logins.`, "- ADR-004: Store bcrypt hashes", 1)
+	write(t, l, workflow.Technical, tech)
+
+	lint := func() string {
+		var b strings.Builder
+		for _, d := range load(t, l).Lint(workflow.Technical) {
+			fmt.Fprintln(&b, d)
+		}
+		return b.String()
+	}
+	if got := lint(); !strings.Contains(got, "ADR-004 is not a project decision") {
+		t.Fatalf("unknown ADR not reported:\n%s", got)
+	}
+
+	// Proposed: lint passes, approval is refused.
+	writeADR(t, l, "ADR-004", "proposed", "", false)
+	if got := lint(); strings.Contains(got, "ADR-004") {
+		t.Errorf("a proposed ADR is fine while drafting:\n%s", got)
+	}
+	ds, err := load(t, l).Approve(workflow.Technical, who, now)
+	if !errors.Is(err, ErrBlocked) || !strings.Contains(fmt.Sprint(ds), "ADR-004 is proposed: a technical spec is approved only when every ADR it references is accepted") {
+		t.Fatalf("approval with a proposed ADR: %v\n%v", err, ds)
+	}
+	// Marked accepted by hand, without an approval: still refused.
+	writeADR(t, l, "ADR-004", "accepted", "", false)
+	if ds, err := load(t, l).Approve(workflow.Technical, who, now); !errors.Is(err, ErrBlocked) || !strings.Contains(fmt.Sprint(ds), "never approved") {
+		t.Fatalf("approval with a faked acceptance: %v\n%v", err, ds)
+	}
+	writeADR(t, l, "ADR-004", "accepted", "", true)
+	approve(t, l, workflow.Technical)
+
+	// Superseded later: lint and sync warn, nothing blocks.
+	writeADR(t, l, "ADR-004", "superseded", "ADR-007", true)
+	if got := lint(); !strings.Contains(got, "ADR-004 is superseded by ADR-007: reference ADR-007 instead") {
+		t.Errorf("lint after superseding:\n%s", got)
+	}
+	var sync strings.Builder
+	for _, d := range load(t, l).Sync() {
+		fmt.Fprintln(&sync, d)
+	}
+	if !strings.Contains(sync.String(), "ADR-004 is superseded by ADR-007: review whether this design still holds") {
+		t.Errorf("sync after superseding:\n%s", sync.String())
 	}
 }

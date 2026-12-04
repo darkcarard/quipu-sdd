@@ -23,6 +23,18 @@ type LintOptions struct {
 	// one of their names ("admin-api AC-018") is reported as a reference that
 	// should be qualified, instead of being resolved against this spec.
 	OtherFeatures []string
+	// Decisions are the project's ADRs (specs/decisions/) by ID: an ADR
+	// referenced but not defined in the spec resolves to one of them. Nil
+	// keeps the pre-v0.8 rule: every referenced ADR is defined in the spec.
+	Decisions map[string]ProjectDecision
+}
+
+// ProjectDecision is what lint needs to know about a project ADR.
+type ProjectDecision struct {
+	Status       string // proposed, accepted, superseded or deprecated
+	SupersededBy string
+	// Approved: a person accepted it (a status edited by hand is not enough).
+	Approved bool
 }
 
 // LintFunctional applies the functional-spec guardrails of docs/SPEC_GUIDELINES.md.
@@ -281,6 +293,8 @@ func lintIDs(defs []Definition, refs []ref, opts LintOptions, kinds []Kind, ds *
 		}
 		d, ok := defined[r.ID]
 		switch {
+		case !ok && KindOf(r.ID) == KindADR && opts.Decisions != nil:
+			lintProjectADR(r, opts.Decisions, ds)
 		case !ok:
 			ds.Errorf(r.Line, "%s is referenced but not defined", r.ID)
 		case d.Retired && d.Line != r.Line:
@@ -366,4 +380,43 @@ func lintImplementationDetails(lines []markdown.Line, codeLines []int, ds *diag.
 			}
 		}
 	}
+}
+
+// lintProjectADR checks a reference to a project decision.
+func lintProjectADR(r ref, decisions map[string]ProjectDecision, ds *diag.List) {
+	pd, ok := decisions[r.ID]
+	switch {
+	case !ok:
+		ds.Errorf(r.Line, "%s is not a project decision (specs/decisions/): record it with /sdd decide, or fix the ID", r.ID)
+	case pd.Status == "superseded" && pd.SupersededBy != "":
+		ds.Warnf(r.Line, "%s is superseded by %s: reference %s instead", r.ID, pd.SupersededBy, pd.SupersededBy)
+	case pd.Status == "superseded", pd.Status == "deprecated":
+		ds.Warnf(r.Line, "%s is %s", r.ID, pd.Status)
+	}
+}
+
+// ProjectADRs returns the ADRs the technical spec references without
+// defining them, in order of first use, with the line of that use: they are
+// project decisions in specs/decisions/.
+func (t *Technical) ProjectADRs() []Ref {
+	defined := map[string]bool{}
+	for _, d := range t.Defined {
+		defined[d.ID] = true
+	}
+	var out []Ref
+	seen := map[string]bool{}
+	for _, r := range t.refs {
+		if KindOf(r.ID) != KindADR || !ValidID(r.ID) || r.Prefix != "" || defined[r.ID] || seen[r.ID] {
+			continue
+		}
+		seen[r.ID] = true
+		out = append(out, Ref{ID: r.ID, Line: r.Line})
+	}
+	return out
+}
+
+// Ref is a use of an ID at a line.
+type Ref struct {
+	ID   string
+	Line int
 }

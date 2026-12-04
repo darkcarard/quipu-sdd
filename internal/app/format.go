@@ -59,7 +59,7 @@ func FormatDiagnostics(r Report) string {
 
 // FormatLint renders a lint report.
 func FormatLint(r Report) string {
-	if r.Features == 0 {
+	if r.Features == 0 && r.Decisions == 0 {
 		return noFeatures
 	}
 	return FormatDiagnostics(r) + fmt.Sprintf("%s checked: %s, %s\n", Plural(r.Files, "file"), Plural(r.Errors, "error"), Plural(r.Warnings, "warning"))
@@ -67,11 +67,15 @@ func FormatLint(r Report) string {
 
 // FormatSync renders a sync report.
 func FormatSync(r Report) string {
-	if r.Features == 0 {
+	if r.Features == 0 && r.Decisions == 0 {
 		return noFeatures
 	}
+	on := Plural(r.Features, "feature")
+	if r.Decisions > 0 {
+		on += " and " + Plural(r.Decisions, "decision")
+	}
 	return FormatDiagnostics(r) + fmt.Sprintf("sync check (spec↔spec, spec↔plan) on %s: %s, %s\n",
-		Plural(r.Features, "feature"), Plural(r.Errors, "error"), Plural(r.Warnings, "warning"))
+		on, Plural(r.Errors, "error"), Plural(r.Warnings, "warning"))
 }
 
 // FormatOverview renders the project's features as a table.
