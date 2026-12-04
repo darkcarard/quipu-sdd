@@ -7,7 +7,8 @@ Every change can be traced from requirement to test, and back again:
 | Artifact | Carries the ID as |
 |---|---|
 | `functional.md` | `FR-###`, `NFR-###`, `AC-###` definitions |
-| `technical.md` | Requirement Traceability table (FR/NFR → component), Testing Strategy (AC → test level) |
+| `technical.md` | Requirement Traceability table (FR/NFR → component), Testing Strategy (AC → test level), `## Decisions` references to project ADRs |
+| `specs/decisions/` | `ADR-###` (accepted by the user) and the `DAR-###` analysis behind it |
 | `plan.md` | `covers: [...]` on each task `T#.#` |
 | Git commit | Trailers `SDD-Feature`, `SDD-Group`, `SDD-Tasks`, `SDD-Covers`, `SDD-Run` (a group's review report is committed apart, with `SDD-Feature` and `SDD-Review`; a fix's commit carries `SDD-Fix` instead of `SDD-Group` and `SDD-Tasks`; an amendment's group commits add `SDD-Amendment`) |
 | Tests | A `covers: AC-###` comment or a reference in the test name (in files the feature changed; `covers: <feature>/AC-###` anywhere) |
@@ -21,7 +22,17 @@ AC-003  (user-signup/functional.md · FR-001)
   └─ tests:     internal/signup/service_test.go:TestSignup_RejectsDuplicateEmail
 ```
 
-An ID can be qualified with its feature (`sdd trace user-signup/AC-003`); unqualified, every feature is searched. Besides FR, NFR and AC, `sdd trace` also shows ADRs, groups (`G#`) and tasks (`T#.#`, with their group commit). Commits come from the group commits' trailers on `sdd/<feature>` and tests from `covers:` references; before implementation starts they show as "not implemented yet".
+An ID can be qualified with its feature (`sdd trace user-signup/AC-003`); unqualified, every feature is searched. Besides FR, NFR and AC, `sdd trace` also shows groups (`G#`), tasks (`T#.#`, with their group commit), quick changes (`Q#`) and project decisions:
+
+```
+$ sdd trace ADR-001
+ADR-001  Go + SQLite + htmx for the V1  (specs/decisions/ADR-001-go-sqlite-htmx.md)
+  ├─ status:     accepted, approved by Ada <ada@example.com> on 2026-12-14
+  ├─ analysis:   DAR-001 Stack for the V1
+  └─ features:   exercises (specs/exercises/technical.md:88)
+```
+
+`sdd trace DAR-###` shows the ADR it resolved into. A decision's approvals and erratum count are in `.sdd/decisions/state.json`, its events (`decision.new`, `decision.approve`, `decision.erratum`) in `.sdd/decisions/journal.jsonl`. Commits come from the group commits' trailers on `sdd/<feature>` and tests from `covers:` references; before implementation starts they show as "not implemented yet".
 
 `sdd trace --matrix <feature>` prints the full requirement × artifact matrix in markdown, with gaps marked **missing**. `sdd sync check` reports every gap it finds in this chain.
 

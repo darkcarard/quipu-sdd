@@ -1,6 +1,6 @@
 {
   "name": "quipu",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Quipu (sdd): specify, plan, implement and validate features with /sdd; approvals stay with you. Needs the sdd binary (go install github.com/darkcarard/quipu-sdd/cmd/sdd@latest).",
   "author": {
     "name": "darkcarard"

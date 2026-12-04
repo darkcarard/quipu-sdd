@@ -34,7 +34,7 @@ For the full workflow see [WORKFLOW.md](WORKFLOW.md). For spec authoring rules s
 * **Per-project installation.** `sdd init` creates `sdd.yaml`, `specs/` and `.sdd/` inside the project repository and, with `--agent`, installs that agent's integration files. Specs, plans, state and the audit journal are committed alongside the code. `sdd.yaml` pins the `framework_version`.
 * **Non-intrusive.** `sdd init` never modifies an existing file: it only creates missing ones and prints the snippet to add by hand for the rest. Existing projects are adopted by documenting them as baseline specs, without changing their code.
 * **File-based state.** Human-readable markdown and append-only JSONL live under `.sdd/`. Machine state (`state.json`) is always written atomically (temp file + rename).
-* **Isolated workspaces.** Each feature lives in a dedicated **git worktree** on a private branch `sdd/<feature>` from its first spec to the merge; quick changes, fixes and amendments get their own. `sdd` never modifies the user's working branch until the user merges.
+* **Isolated workspaces.** Each feature lives in a dedicated **git worktree** on a private branch `sdd/<feature>` from its first spec to the merge; quick changes, fixes and amendments get their own. `sdd` never modifies the user's working branch until the user merges. The exception is project decisions (`specs/decisions/`), shared by every feature: they live in the project checkout, and accepting an ADR commits it there.
 * **One engine, two surfaces.** The CLI and the MCP server are thin layers over the same use cases (`internal/feature` and its successors), so both behave identically.
 
 ## 3. Structural Design

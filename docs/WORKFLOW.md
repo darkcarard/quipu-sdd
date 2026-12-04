@@ -65,8 +65,9 @@ Projects set up by sdd v0.6 have `.claude/skills/sdd-*/`, `.claude/agents/sdd-re
 | `/sdd validate <feature>` · `/sdd deep-review <feature>` | agent work | Validation · a semantic review of the code against the acceptance criteria |
 | `/sdd change <feature> <request>` | agent work | Fixing or changing a merged or baseline feature (see [Fixes after the merge](#fixes-after-the-merge)) |
 | `/sdd adopt [area]` | agent work | Documenting an existing project as baseline specs (see [Adopting an existing project](#adopting-an-existing-project-brownfield)) |
+| `/sdd decide <question>` | agent work | Analyzing a decision with you (DAR) and drafting its ADR (see [Decisions](#decisions)) |
 | `/sdd status [<feature>\|<Q#>]` · `/sdd trace <ID>` | agent work | Shows the status or the trace |
-| `/sdd approve [spec\|tech\|plan <feature> \| <G#\|F#\|Q#> \| <feature>]` | human action | Approves what you name; with nothing, the only thing waiting for approval |
+| `/sdd approve [spec\|tech\|plan <feature> \| <G#\|F#\|Q#\|ADR-###> \| <feature>]` | human action | Approves what you name; with nothing, the only thing waiting for approval |
 | `/sdd revise [<G#\|Q#> \| <feature>] <what to change>` | human action | Sends a group or quick change back to the agent, which continues |
 | `/sdd review [<G#\|Q#>]` · `/sdd merge [<feature>]` | human action | Opens the changes in your editor · merges a validated feature |
 | `/sdd resume <feature>` · `/sdd clean <feature>` · `/sdd drop <F#\|A#\|Q#>` | human action | Repairs after an interruption · removes a merged feature's worktree · closes a fix, amendment or quick change without merging |
@@ -78,12 +79,12 @@ Projects set up by sdd v0.6 have `.claude/skills/sdd-*/`, `.claude/agents/sdd-re
 | Tool | Purpose | CLI equivalent |
 |---|---|---|
 | `status` | Phase, artifact statuses and the next action | `sdd status` |
-| `guide` | Instructions, format rules and template for `workflow`, `functional`, `technical`, `plan`, `implement`, `adopt` and `change`, plus the status of a given feature and, for `plan`, its coverage checklist | `sdd guide <topic> [--feature <feature>]` |
+| `guide` | Instructions, format rules and template for `workflow`, `functional`, `technical`, `plan`, `implement`, `adopt`, `change`, `quick` and `decide`, plus the status of a given feature and, for `plan`, its coverage checklist | `sdd guide <topic> [--feature <feature>]` |
 | `spec_new` | Create a feature and its functional spec, or its technical spec | `sdd spec new` |
 | `plan_new` | Create `plan.md` from the template, with the source hashes stamped | `sdd plan new` |
-| `lint` | Lint the feature's artifacts (plan validation included) | `sdd spec lint` |
+| `lint` | Lint the feature's artifacts (plan validation included); with feature `decisions`, only the project's decisions | `sdd spec lint` |
 | `sync_check` | spec↔spec and spec↔plan consistency | `sdd sync check` |
-| `trace` | Follow an ID through the chain | `sdd trace` |
+| `trace` | Follow an ID through the chain (also `ADR-###`, `DAR-###`, `Q#`) | `sdd trace` |
 | `task_next` | Start (or resume) the next task, or return pending review feedback | `sdd task next` |
 | `task_done` | Verify the current task and checkpoint it | `sdd task done` |
 | `group_verify` | Verify the whole group and squash it into one commit | `sdd group verify` |
@@ -92,6 +93,7 @@ Projects set up by sdd v0.6 have `.claude/skills/sdd-*/`, `.claude/agents/sdd-re
 | `fix_new` | Open a fix of a merged or baseline feature and write its record | `sdd fix new` |
 | `amend_open` | Open an amendment of a merged feature | `sdd amend` |
 | `quick_new` | Open a quick change (`Q#`) on its own worktree; `group_verify`, `status` and `trace` take its `Q#` | `sdd quick new` |
+| `decision_new` | Create a project decision, a DAR or an ADR, from its template with the next ID | `sdd decision new` |
 
 ## State Machine
 
@@ -135,7 +137,7 @@ If a source changes after approval, every artifact that depends on it becomes **
 | `/sdd approve spec <feature>` | **user** | `sdd spec approve <feature> --functional`: freeze the functional spec (lint must pass) and commit the feature's records (see below) |
 | `/sdd tech <feature>` | user → agent | Draft the technical spec. Only allowed after functional approval |
 | `sdd spec new <feature> --technical` | user or agent | Create `technical.md` from the template |
-| `/sdd approve tech <feature>` | **user** | `sdd spec approve <feature> --technical`: freeze the technical spec (lint + sync must pass) |
+| `/sdd approve tech <feature>` | **user** | `sdd spec approve <feature> --technical`: freeze the technical spec (lint + sync must pass, and every ADR it references must be accepted; see [Decisions](#decisions)) |
 
 **A feature lives on its own branch from `spec new` until it is merged.** In a git repository with commits, `spec new` creates the worktree `.sdd/worktrees/<feature>` on branch `sdd/<feature>` (from the project checkout's `HEAD`), and the specs, the plan, the records (`.sdd/features/<feature>/`) and later the code all live there; every approval commits the specs and records on that branch. The project checkout's branch does not change until `/sdd merge`, so nothing Quipu commits lands on `main` or on an unrelated branch. `sdd status` shows each feature's branch, and `spec_new`/`status` give the agent the paths in the worktree. Without git (or before the first commit) the feature is created in the project checkout and the output says why. Baseline features (adoption) and features created before v0.7 stay in the project checkout.
 
@@ -294,6 +296,38 @@ Sync levels, each applied as soon as its artifacts exist:
 
 The deep review ("does the code actually satisfy AC-003?") is done by the agent from `review_context`. It only produces a report and never blocks a gate.
 
+## Decisions
+
+Architecture decisions belong to the project, not to one feature: a store, a framework, a protocol, how users sign in. Each one is a file in `specs/decisions/`, shared by every feature and kept in the project checkout (never in a feature's worktree):
+
+- an **ADR** (`ADR-###-<slug>.md`, Architecture Decision Record) is the decision: Context, Decision ("We will …") and Consequences. Its `status` is `proposed`, `accepted`, `superseded` or `deprecated`. You accept it; nobody else can.
+- a **DAR** (`DAR-###-<slug>.md`, Decision Analysis and Resolution) is the reasoning behind it: the question, weighted criteria, the alternatives, an evaluation table and a recommendation. It is never approved; its `adr:` names the ADR it resolved into.
+
+| Command | Who | Purpose |
+|---|---|---|
+| `/sdd decide "<question>"` | user → agent | Analyze the question with the agent and draft the ADR |
+| `sdd decision new adr\|dar "<title>" [--dar DAR-###] [--supersedes ADR-###,…]` | user or agent | Create a decision from `.sdd/templates/adr.md` or `dar.md` with the next ID (MCP `decision_new`) |
+| `sdd decision list` | anyone | Every decision with its status, and the problems found |
+| `/sdd approve ADR-###` | **user** | `sdd approve ADR-###`: accept the ADR and commit it on the project checkout's branch (`sdd(decisions): accept ADR-### …`) |
+| `sdd trace ADR-###\|DAR-###` | anyone | Status and approval, the analysis or the ADR it resolved into, supersession, and the features that reference it |
+
+**The interview.** `/sdd decide` works like a spec interview, but the choices are yours:
+1. You and the agent agree on the question.
+2. The agent proposes criteria; you confirm them and **set the weights**.
+3. The agent proposes alternatives; you may add one.
+4. The agent scores each alternative against each criterion, with a reason; you may correct any score.
+5. The agent recommends one; **you choose**, possibly another.
+6. The agent drafts the ADR (with `dar:` pointing at the analysis) and asks you to accept it.
+
+When you already decided and only want it recorded, the agent skips the DAR and drafts the ADR directly. While drafting a technical spec, a significant decision that no ADR records stops the agent: it proposes `/sdd decide` instead of deciding on its own.
+
+**Rules.**
+- A technical spec lists the ADRs it relies on under `## Decisions` (`- ADR-012: Store sessions in SQLite`). Lint reports a referenced ADR that does not exist (error) and one that is superseded or deprecated (warning). Approving the technical spec is refused while an ADR it references is not accepted.
+- Accepting an ADR refuses empty sections and broken links (`dar`, `supersedes`). It marks the ADRs it supersedes as `superseded` (with `superseded_by`) and fills in the DAR's `adr:`. Approvals are recorded in `.sdd/decisions/state.json` (with the hash of each ADR) and `.sdd/decisions/journal.jsonl`; a `status: accepted` written by hand, with no approval, is reported as an error.
+- An accepted ADR is not edited: a change of mind is a new ADR that `supersedes` it. A wording fix is allowed: lint reports the edit, and accepting it again records an erratum. `sync check` warns when an ADR a feature references is superseded or deprecated after the feature was approved.
+- `sdd spec lint` and `sdd sync check` without a feature check the decisions too; `sdd status` lists the ADRs awaiting your approval, and `/sdd approve` alone includes them.
+- Technical specs written before v0.8 may still define `### ADR-###` inline: those stay valid as decisions local to that feature, and `sdd trace` shows them along with a project ADR of the same ID.
+
 ## Quick Changes
 
 Not every change needs a spec. A **quick change** is a small change that no spec describes and that changes no specified behavior: a refactor, a dependency bump, configuration, logging, messages, docs, cleanup. It runs as one verified commit on its own branch, and the user's approval merges it. `/sdd do "<request>"` lets the agent propose the route for a request (quick change, fix, amendment, feature or erratum) and agree on it with you; `/sdd quick "<request>"` takes this lane directly. The agent judges the size up front; `sdd` checks it with numbers afterwards.
@@ -329,7 +363,7 @@ The four phases above assume new code. A project that already has code first rec
 The adoption flow:
 1. The agent reads `adopt_context`, explores the code and proposes how to split it into baseline features (by capability or module; a small project can use a single `baseline` feature). The user confirms the split.
 2. For each baseline feature the agent drafts a **functional spec of the current behavior**: observable requirements and acceptance criteria as the system works today, with known problems recorded as such rather than fixed.
-3. It drafts a **technical spec of the current design**: the existing packages as components, the real build, lint, test and integration commands, and decisions recorded as ADRs where they can be inferred.
+3. It drafts a **technical spec of the current design**: the existing packages as components, the real build, lint, test and integration commands, and the decisions the code shows recorded as [project ADRs](#decisions) (no DAR: they are already made), which you accept before approving the technical spec.
 4. The same lint and sync rules apply. When the user approves both specs, the feature becomes `baselined`. There is no plan and no implementation: the code is the implementation.
 
 Afterwards:
@@ -345,7 +379,7 @@ Afterwards:
 - until the merge, on its branch `sdd/<feature>` (in its worktree): on every approval of a spec, the plan or a group, at validation (`sdd(<feature>): …`), and right before `sdd merge`, so the merge brings them into the project;
 - after the merge, in the project checkout: on every erratum approval, `sdd validate` and `sdd clean` of the feature, and the records of the merge itself.
 
-Features created before v0.7, baselines, fixes and amendments keep their records in the project checkout, committed there on each approval. Quick changes commit `.sdd/quick/` in the project checkout when they are approved or dropped.
+Features created before v0.7, baselines, fixes and amendments keep their records in the project checkout, committed there on each approval. Quick changes commit `.sdd/quick/` in the project checkout when they are approved or dropped. Accepting an ADR commits `.sdd/decisions/` and the decision files it changed in the project checkout.
 
 Only those paths are committed: whatever else you have staged stays staged. The commits carry an `SDD-Feature` (or `SDD-Quick`) trailer. Outside a git repository, or if the commit fails, the approval still succeeds and `sdd` says what to commit by hand.
 
@@ -393,10 +427,11 @@ sdd implement | resume | clean <feature>
 sdd fix new <feature> <AC-###>... --title "<defect>" | fix approve|drop <feature> <F#>
 sdd amend <feature> --title "<change>" | amend drop <feature> <A#>
 sdd quick new "<title>" | quick verify <Q#> | quick drop <Q#> [--force] | quick list
+sdd decision new adr|dar "<title>" [--dar DAR-###] [--supersedes ADR-###] | decision list   ·   sdd approve ADR-###
 sdd review | approve | revise [<group>|<fix>|<Q#>|<feature>]   ·   sdd merge [<feature>]
                                   (review: --diff | --no-open | --context)
 sdd task next|done <feature> · sdd group verify <feature>        (used by the agent)
 sdd validate <feature>
 sdd sync check [<feature>]
-sdd trace <ID> | trace --matrix <feature>
+sdd trace <ID> | <Q#> | <ADR-###|DAR-###> | trace --matrix <feature>
 ```
