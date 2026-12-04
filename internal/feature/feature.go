@@ -69,6 +69,9 @@ type Feature struct {
 	WordingOnly bool
 }
 
+// DecisionsName is specs/decisions/, the project's ADRs and DARs: not a feature.
+const DecisionsName = "decisions"
+
 // List returns the names of every feature in the project (from specs/ and
 // .sdd/features/, and the features that live in their worktree), sorted.
 func List(l state.Layout) ([]string, error) {
@@ -82,7 +85,7 @@ func List(l state.Layout) ([]string, error) {
 			return nil, err
 		}
 		for _, e := range entries {
-			if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+			if e.IsDir() && !strings.HasPrefix(e.Name(), ".") && e.Name() != DecisionsName {
 				seen[e.Name()] = true
 			}
 		}

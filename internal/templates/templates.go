@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-//go:embed functional.md technical.md plan.md profiles/*.md
+//go:embed functional.md technical.md plan.md adr.md dar.md profiles/*.md
 var files embed.FS
 
 // Template names.
@@ -20,10 +20,12 @@ const (
 	Functional = "functional.md"
 	Technical  = "technical.md"
 	Plan       = "plan.md"
+	ADR        = "adr.md"
+	DAR        = "dar.md"
 )
 
-// Names returns the spec/plan template names.
-func Names() []string { return []string{Functional, Technical, Plan} }
+// Names returns the spec, plan and decision template names.
+func Names() []string { return []string{Functional, Technical, Plan, ADR, DAR} }
 
 // Get returns the raw content of an embedded file (e.g. "functional.md" or "profiles/go.md").
 func Get(name string) (string, error) {
